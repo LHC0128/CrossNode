@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {claudeModesPatch, nativePermissionPatch, qoderPermissionOption, restrictNativeControlCapabilities, selectedNativePermission, type NativeControlCapabilities, type NativePermissionOption} from '../packages/workbench/src/lib-native-controls.ts';
+import {claudeModesPatch, nativePermissionPatch, qoderPermissionOptions, restrictNativeControlCapabilities, selectedNativePermission, type NativeControlCapabilities, type NativePermissionOption} from '../packages/workbench/src/lib-native-controls.ts';
 
 const functions:NativeControlCapabilities['functions']={
   plan:{supported:true,implementation:'native'},
@@ -86,7 +86,12 @@ test('Qoder capabilities are clamped to the one ACP mode that still asks Crossno
     default_permission_id:'danger-full-access',
   };
   const clamped=restrictNativeControlCapabilities(backend)!;
-  assert.deepEqual(clamped.permissions.map(option=>option.id),['default']);
+  assert.deepEqual(clamped.permissions.map(option=>option.id),['read_only','default','full_access']);
+  assert.deepEqual(clamped.permissions.map(option=>option.controls),[
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+  ]);
   assert.deepEqual(clamped.default_controls,{provider:'qoder',permission_mode:'default'});
   assert.equal(clamped.default_permission_id,null);
   assert.equal(clamped.functions.plan.supported,false);
@@ -106,7 +111,15 @@ test('an unsupported Qoder selection degrades to default instead of throwing',()
     work_mode:'default',
     authorization:{permission_mode:'ask',full_access_confirmed:false},
   });
-  const qoder:NativeControlCapabilities={provider:'qoder',functions,permissions:[qoderPermissionOption()]};
+  const qoder:NativeControlCapabilities={provider:'qoder',functions,permissions:qoderPermissionOptions()};
   assert.equal(selectedNativePermission(qoder,{provider:'qoder',permission_mode:'default'})?.id,'default');
+  assert.equal(selectedNativePermission(qoder,{provider:'qoder',permission_mode:'default'},undefined,'read_only')?.id,'read_only');
   assert.equal(selectedNativePermission(qoder,{provider:'qoder',permission_mode:'yolo'}),undefined);
+  // The Crossnode grant follows the option while the native mode never leaves `default`.
+  const full=qoder.permissions.find(option=>option.id==='full_access')!;
+  assert.deepEqual(nativePermissionPatch(full),{
+    native_controls:{provider:'qoder',permission_mode:'default'},
+    work_mode:'default',
+    authorization:{permission_mode:'full_access',full_access_confirmed:true},
+  });
 });

@@ -36,13 +36,17 @@ test('native catalog preserves agent dimensions and rejects foreign or invalid c
   assert.throws(()=>resolveNativeControls('dsh',{sandbox_mode:'workspace-write',approval_policy:'auto'}),{code:'INVALID_CONFIG'});
 });
 
-test('Qoder advertises only its Crossnode-managed default mode and fails closed on every other one',()=>{
+test('Qoder keeps one Crossnode-managed native mode and offers the Crossnode grant scopes',()=>{
   // The backend capability payload must satisfy the workbench presentation contract.
   const caps:NativeControlCapabilities=agentControlCapabilities('qoder');
   assert.equal(caps.provider,'qoder');
-  assert.deepEqual(caps.permissions.map(option=>option.id),['default']);
-  assert.deepEqual(caps.permissions.map(option=>option.controls),[{provider:'qoder',permission_mode:'default'}]);
-  assert.equal(caps.permissions[0].legacy_mode,'ask');
+  assert.deepEqual(caps.permissions.map(option=>option.id),['read_only','default','full_access']);
+  assert.deepEqual(caps.permissions.map(option=>option.controls),[
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+  ]);
+  assert.deepEqual(caps.permissions.map(option=>option.legacy_mode),['read_only','ask','full_access']);
   assert.deepEqual(caps.default_controls,{provider:'qoder',permission_mode:'default'});
   assert.equal(caps.default_permission_id,null);
   assert.equal(caps.functions.plan.supported,false);
@@ -51,7 +55,7 @@ test('Qoder advertises only its Crossnode-managed default mode and fails closed 
   assert.equal(caps.codex_modes,undefined);
   assert.equal(caps.slash_commands,undefined);
   assert.equal('native_axes' in caps,false);
-  assert.equal(agentControlCapabilities('qoder',undefined,undefined,'default').default_permission_id,'default');
+  assert.equal(agentControlCapabilities('qoder',undefined,undefined,'full_access').default_permission_id,'full_access');
   assert.equal(agentControlCapabilities('qoder',undefined,undefined,'danger-full-access').default_permission_id,null);
 
   assert.deepEqual(defaultNativeControls('qoder'),{provider:'qoder',permission_mode:'default'});
@@ -66,15 +70,26 @@ test('Qoder advertises only its Crossnode-managed default mode and fails closed 
 
   assert.equal(nativeBridgePermission({provider:'qoder',permission_mode:'default'}),'ask');
   assert.equal(nativeBridgePermission({provider:'qoder',permission_mode:'default'},'read_only'),'read_only');
+  assert.equal(nativeBridgePermission({provider:'qoder',permission_mode:'default'},'full_access'),'full_access');
   assert.equal(nativeRequiresFullAccess({provider:'qoder',permission_mode:'default'}),false);
 
   // The backend payload and the frontend clamp agree, so no stale mode can reappear.
   const clamped=restrictNativeControlCapabilities(caps)!;
-  assert.deepEqual(clamped.permissions.map(option=>option.controls),[{provider:'qoder',permission_mode:'default'}]);
+  assert.deepEqual(clamped.permissions.map(option=>option.id),['read_only','default','full_access']);
+  assert.deepEqual(clamped.permissions.map(option=>option.controls),[
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+    {provider:'qoder',permission_mode:'default'},
+  ]);
   assert.equal(clamped.functions.plan.supported,false);
   assert.equal(clamped.functions.compact.supported,false);
   assert.equal(selectedNativePermission(clamped,{provider:'qoder',permission_mode:'default'})?.id,'default');
+  assert.equal(selectedNativePermission(clamped,{provider:'qoder',permission_mode:'default'},undefined,'full_access')?.id,'full_access');
   assert.equal(selectedNativePermission(clamped,{provider:'qoder',permission_mode:'yolo'}),undefined);
+  // An option the backend never advertised still degrades to the Crossnode default grant.
+  assert.deepEqual(nativePermissionPatch({id:'yolo',label:'Yolo',description:'',available:true,legacy_mode:'full_access',controls:{provider:'qoder',permission_mode:'yolo'}}).authorization,
+    {permission_mode:'ask',full_access_confirmed:false});
+  assert.deepEqual(nativePermissionPatch(clamped.permissions[2]).authorization,{permission_mode:'full_access',full_access_confirmed:true});
 });
 
 test('native Plan restores selected base permissions and never loses full access confirmation',async t=>{

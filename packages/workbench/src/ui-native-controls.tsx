@@ -119,7 +119,7 @@ export function NativePermissionPicker({capabilities: rawCapabilities, value, wo
   // Native Codex / DSH read-only remains available. Claude's historical compatibility
   // sentinel must not become a selectable mode when an older backend supplies it.
   const nativeOptions=capabilities?.permissions.filter(option=>option.implementation!=='crossnode' && option.controls.permission_mode!=='crossnode_read_only') ?? [];
-  const selected=selectedNativePermission(capabilities?{...capabilities,permissions:nativeOptions}:undefined,value,workMode);
+  const selected=selectedNativePermission(capabilities?{...capabilities,permissions:nativeOptions}:undefined,value,workMode,bridgePermission);
   const primaryOrder=['auto','default','acceptEdits','plan','bypassPermissions'];
   const primary=capabilities?.provider==='claude'
     ? primaryOrder.flatMap(mode=>nativeOptions.filter(option=>option.controls.permission_mode===mode))
@@ -211,7 +211,11 @@ export function NativePermissionPicker({capabilities: rawCapabilities, value, wo
   };
   const choose=(option:NativePermissionOption)=>{
     if(disabled || !option.available)return;
-    if(selected&&sameNativeControls(option.controls,selected.controls) && (workMode !== 'plan' || option.controls.permission_mode==='plan'||option.controls.codex_permissions)){if(compact)close(true);return;}
+    // Qoder options share one native mode, so their identity is the option id.
+    const unchanged=capabilities?.provider==='qoder'
+      ?selected?.id===option.id
+      :!!selected&&sameNativeControls(option.controls,selected.controls)&&(workMode!=='plan'||option.controls.permission_mode==='plan'||!!option.controls.codex_permissions);
+    if(unchanged){if(compact)close(true);return;}
     onChange(option);if(compact)close(true);
   };
   const row=(option:NativePermissionOption)=><button key={option.id} type="button" className="native-permission-row"

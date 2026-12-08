@@ -73,7 +73,13 @@ function profileBody(
 
 /** Short localized names that fit the overview cell; the native label stays in the menu. */
 function permissionShortLabel(provider: string, option: NativePermissionOption): string {
-  if (provider === 'qoder') return agentT('默认（逐项确认）', 'Default (ask every time)');
+  if (provider === 'qoder') {
+    switch (option.id) {
+      case 'read_only': return agentT('只读', 'Read-only');
+      case 'full_access': return agentT('完全访问', 'Full access');
+      default: return agentT('默认（逐项确认）', 'Default (ask every time)');
+    }
+  }
   if (provider === 'claude') {
     switch (option.id) {
       case 'auto': return agentT('自动审查', 'Auto');

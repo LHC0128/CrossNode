@@ -325,10 +325,16 @@ export function agentControlCapabilities(
   if (provider === 'qoder') {
     // Satisfies the workbench `NativeControlCapabilities` contract: permissions plus
     // functions.plan/goal/compact. Qoder ACP exposes no plan mode, no compact command
-    // and no effort/thinking configuration option, so none of them are advertised and
-    // only the one mode that still asks Crossnode is offered.
+    // and no effort/thinking configuration option, so none of them are advertised.
+    // Every option keeps the one native mode that still asks Crossnode; `acceptEdits`,
+    // `auto`, `dontAsk` and `yolo` answer permission requests inside the CLI and would
+    // bypass the Crossnode MCP bridge allow-list. The options differ only in the
+    // Crossnode grant they carry, which the runtime already honours.
+    const controls = { provider, permission_mode: QODER_PERMISSION_MODE } as const;
     const permissions = [
-      entry('default','Default',{provider,permission_mode:QODER_PERMISSION_MODE},'Ask before every action; Crossnode handles execution requests'),
+      { ...entry('read_only','Read-only',controls,'Read-only Crossnode project tools; Qoder native file and command tools stay disabled'), legacy_mode: 'read_only' as const },
+      { ...entry('default','Default',controls,'Ask before every action; Crossnode handles execution requests'), legacy_mode: 'ask' as const },
+      { ...entry('full_access','Full access',controls,'Node-wide Crossnode tool access without prompts; Qoder native file and command tools stay disabled'), legacy_mode: 'full_access' as const },
     ];
     const preset = chosen(permissions);
     return {
