@@ -36,6 +36,17 @@ test('an explicit execution provider snapshot wins over the current profile prov
   assert.equal(resolveAnimationBinding(data, 'same-profile', 'claude')?.pack.id, 'provider');
 });
 
+test('qoder owns its provider binding and never inherits another provider\'s pack', () => {
+  assert.equal(animationProviderKey('qoder'), 'qoder');
+  const own = catalogue([binding('provider', 'qoder', 'provider'), binding('provider', 'codex', 'global'), binding('global', '*', 'global')]);
+  assert.equal(resolveAnimationBinding(own, 'p', 'qoder')?.pack.id, 'provider');
+  const other = catalogue([binding('provider', 'codex', 'provider'), binding('global', '*', 'global')]);
+  assert.equal(resolveAnimationBinding(other, 'p', 'qoder')?.pack.id, 'global');
+  // A partial pack may name qoder as its built-in; missing slots fall back to that character.
+  const partial = pack('partial', { base: 'builtin', builtin_provider: 'qoder' });
+  assert.equal(resolveAnimationFrame(partial, assets, 'waiting_approval').builtinProvider, 'qoder');
+});
+
 test('a pinned historical pack never silently advances to its latest version', () => {
   const previous = pack('profile', { revision: 2, name: 'pinned' });
   const latest = pack('profile', { revision: 3, name: 'new' });

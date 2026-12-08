@@ -377,3 +377,24 @@ test('top-level and version-subdir Windows Codex desktop binaries tie instead of
     null,
   );
 });
+
+test('the client-managed Qoder CLI directory is described as desktop-bundled', () => {
+  const qoder = native('C:/Users/A/.qoder-cn/bin/qoderclicn/qoderclicn.exe', {
+    provider: 'qoder',
+    name: 'Qoder CLI',
+    installation_root: 'C:/Users/A/.qoder-cn/bin/qoderclicn',
+    sources: ['known_location'],
+  });
+  const described = describeAgentInstallation(qoder);
+  assert.equal(described.origin, 'desktop_app');
+  assert.equal(described.originLabel, 'Qoder 客户端');
+  assert.equal(described.registered, false);
+
+  const elsewhere = native('D:/Tools/qoderclicn.exe', {
+    provider: 'qoder',
+    name: 'Qoder CLI',
+    installation_root: 'D:/Tools',
+    sources: ['path'],
+  });
+  assert.equal(describeAgentInstallation(elsewhere).origin, 'standalone');
+});

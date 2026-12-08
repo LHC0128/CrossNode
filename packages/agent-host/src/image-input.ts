@@ -58,7 +58,7 @@ const defaultProviderImageLimits: AgentImageLimits = {
   maxMessageImageBytes: attachmentTransportLimits.imageTotalBytes,
   mediaTypes: rasterMediaTypes,
 };
-export const agentImageLimits: Record<'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok', AgentImageLimits> = {
+export const agentImageLimits: Record<'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder', AgentImageLimits> = {
   antigravity: defaultProviderImageLimits,
   minimax: {
     maxImages: 20,
@@ -81,6 +81,7 @@ export const agentImageLimits: Record<'dsh' | 'codex' | 'claude' | 'antigravity'
   dsh: defaultProviderImageLimits,
   codex: defaultProviderImageLimits,
   claude: defaultProviderImageLimits,
+  qoder: defaultProviderImageLimits,
 };
 const nativeImageInputSchema = z.object({
   mime_type: z.enum(rasterMediaTypes),
@@ -172,16 +173,16 @@ function verifyCanonicalBase64Image(
   return decodedBytes;
 }
 
-export function imageLimitsForProvider(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok'): AgentImageLimits {
+export function imageLimitsForProvider(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder'): AgentImageLimits {
   return agentImageLimits[provider];
 }
 
-export function attachmentLimitSources(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok') {
+export function attachmentLimitSources(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder') {
   const limits = imageLimitsForProvider(provider);
   const agent = limits;
   return { agent, transport: attachmentTransportLimits };
 }
-export function effectiveAttachmentLimits(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok') {
+export function effectiveAttachmentLimits(provider: 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder') {
   const native = imageLimitsForProvider(provider);
   return {
     count: attachmentTransportLimits.count,

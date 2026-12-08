@@ -300,6 +300,50 @@ const grokAdapter: AgentDiscoveryAdapter = {
   },
 };
 
+const qoderAdapter: AgentDiscoveryAdapter = {
+  provider: 'qoder',
+  label: 'Qoder CLI',
+  binaries: ['qoderclicn', 'qodercn', 'qoder'],
+  packages: new Set(),
+  directScriptEntries: [],
+  requiresConfiguration: [],
+  supportsPlatform: () => true,
+  knownSeeds({ platform, home }) {
+    if (platform === 'win32') {
+      // The CLI installer keeps qoderclicn.exe inside its own versioned folder.
+      return [
+        { directory: path.join(home, '.qoder-cn', 'bin', 'qoderclicn'), source: 'known_location' },
+        { directory: path.join(home, '.qoder-cn', 'bin'), source: 'known_location' },
+      ];
+    }
+    return [
+      path.join(home, '.local', 'bin'),
+      path.join(home, '.local', 'share', 'qoder', 'bin'),
+      path.join(home, '.qoder-cn', 'bin'),
+    ].map((directory) => ({ directory, source: 'known_location' as const }));
+  },
+  managedNativeRoot: () => null,
+  versionFromPath: () => null,
+  isExcludedBinary(realPath, siblingEntries) {
+    const normalized = realPath.replace(/\\/g, '/');
+    // Never adopt the Qoder Electron IDE install trees; Crossnode drives the CLI only.
+    if (/\/AppData\/Local\/Programs\/Qoder(?: CN)?\//i.test(normalized)) return true;
+    // The CLI installer keeps a versioned duplicate beside the stable entry.
+    if (/\/qoder(?:clicn|cn)?-\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?:\.exe)?$/i.test(normalized)) return true;
+    // Generic Electron GUI bundle guard, mirroring the Codex adapter.
+    if (
+      siblingEntries &&
+      /\/qoder(?:clicn|cn)?\.exe$/i.test(normalized) &&
+      (siblingEntries.has('chrome_100_percent.pak') ||
+        siblingEntries.has('icudtl.dat') ||
+        siblingEntries.has('v8_context_snapshot.bin'))
+    ) {
+      return true;
+    }
+    return false;
+  },
+};
+
 export const DISCOVERY_ADAPTERS: readonly AgentDiscoveryAdapter[] = [
   claudeAdapter,
   codexAdapter,
@@ -308,6 +352,7 @@ export const DISCOVERY_ADAPTERS: readonly AgentDiscoveryAdapter[] = [
   minimaxAdapter,
   zcodeAdapter,
   grokAdapter,
+  qoderAdapter,
 ];
 
 export const DISCOVERY_PROVIDERS: readonly AgentProvider[] = DISCOVERY_ADAPTERS.map(

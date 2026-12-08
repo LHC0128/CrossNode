@@ -61,7 +61,7 @@ export interface ModelCatalog {
 }
 export const modelCatalogSchema = z
   .object({
-    provider: z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok']),
+    provider: z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder']),
     models: z
       .array(
         z
@@ -310,6 +310,11 @@ export async function readLocalModelCatalog(
     const { readGrokModelCatalog } = await import('./grok-model-catalog.ts');
     return readGrokModelCatalog(profile, signal);
   }
+  // Qoder's selectable models only exist inside a live ACP session
+  // (`session/new` configOptions / models.availableModels). Starting the CLI
+  // with no arguments would open an interactive TUI on this machine, so a cold
+  // read fails closed and the resident session path supplies the catalog.
+  if (profile.provider === 'qoder') return emptyModelCatalog('qoder', 'MODEL_CATALOG_UNAVAILABLE');
   if (!profile.executable) return emptyModelCatalog(profile.provider, 'EXECUTABLE_REQUIRED');
   if (profile.native_config && profile.native_config.kind !== profile.provider)
     return emptyModelCatalog(profile.provider, 'NATIVE_CONFIG_INVALID');

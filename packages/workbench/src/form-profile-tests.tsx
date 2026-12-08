@@ -32,7 +32,7 @@ import { Select } from './ui-select.tsx';
 import { AntigravityAccess, isAgentAccessReason } from './ui-agent-access.tsx';
 import { modelCatalogLookupProfile } from './lib-model-catalog-profile.ts';
 
-type Provider = "claude" | "codex" | "dsh" | "antigravity" | "minimax" | "zcode" | "grok";
+type Provider = "claude" | "codex" | "dsh" | "antigravity" | "minimax" | "zcode" | "grok" | "qoder";
 export type Discovery = Data<"agent_profiles.discover">;
 export type Candidate = Discovery["candidates"][number];
 export type DraftProfile = Params<"agent_profiles.test.start">["profile"];

@@ -130,7 +130,7 @@ export function sameNodeRuntimeIgnoringHostKey(
 ) {
   const runtime = (config: NodeConfig) => {
     const { id, name, private_key_file, host_key_sha256: _hostKey, ...value } = config;
-    if (provider && ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].includes(provider)) {
+    if (provider && ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(provider)) {
       for (const candidate of ['codex', 'claude', 'dsh', 'minimax', 'zcode', 'grok'])
         if (candidate !== provider) delete value[('remote_' + candidate) as 'remote_codex' | 'remote_claude' | 'remote_dsh' | 'remote_minimax' | 'remote_zcode' | 'remote_grok'];
     }
@@ -147,7 +147,7 @@ export function sameNodeRuntimeForProvider(
   options?: { allowHostKeyRotation?: boolean },
 ) {
   if (options?.allowHostKeyRotation) {
-    return ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].includes(provider) &&
+    return ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(provider) &&
       sameNodeRuntimeIgnoringHostKey(previous, current, provider);
   }
   const runtime = (config: NodeConfig) => {
@@ -156,7 +156,7 @@ export function sameNodeRuntimeForProvider(
       if (candidate !== provider) delete value[('remote_' + candidate) as 'remote_codex' | 'remote_claude' | 'remote_dsh' | 'remote_minimax' | 'remote_zcode' | 'remote_grok'];
     return definedEntries(value);
   };
-  return ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].includes(provider) &&
+  return ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(provider) &&
     previous.id === current.id && canonical(runtime(previous)) === canonical(runtime(current));
 }
 
@@ -601,7 +601,7 @@ export class Nodes {
           runtimeChanged &&
           this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='agent_sessions'").get()
         ) {
-          const unaffected = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].filter(provider =>
+          const unaffected = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].filter(provider =>
             sameNodeRuntimeForProvider(previous, next, provider));
           this.db.prepare(
             'INSERT OR IGNORE INTO node_grant_revocations SELECT project_id,grant_id FROM agent_sessions WHERE node_id=?' +

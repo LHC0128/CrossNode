@@ -165,7 +165,7 @@ export class AgentDiscoveryService {
       .map(candidate => candidate.installation_root)
       .filter(Boolean);
     const args = { ...input, node_id: nodeId, additional_directories: [...new Set([...roots, ...rememberedInstallations])] };
-    const key = digest({ cache_version: DISCOVERY_CACHE_VERSION, binding, providers: [...(args.providers ?? ['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'])].sort(),
+    const key = digest({ cache_version: DISCOVERY_CACHE_VERSION, binding, providers: [...(args.providers ?? ['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'])].sort(),
       roots, search: args.search ?? 'standard', projects, profiles,
       remote_locations: nodeId === 'local' ? null : ['claude', 'codex', 'dsh', 'minimax', 'zcode', 'grok'].map(provider =>
         this.nodes.config(nodeId)[`remote_${provider}` as 'remote_claude' | 'remote_codex' | 'remote_dsh' | 'remote_minimax' | 'remote_zcode' | 'remote_grok']) });

@@ -12,6 +12,7 @@ import { useCodexCard } from './member-card-codex.tsx';
 import { useDeepSeekCard } from './member-card-deepseek.tsx';
 import { useMinimaxCard } from './member-card-minimax.tsx';
 import { useGrokCard } from './member-card-grok.tsx';
+import { useQoderCard } from './member-card-qoder.tsx';
 import { conversationChoiceFor } from './ui-conversation.tsx';
 import { Mark } from './ui-icons.tsx';
 import { ErrorNote, useAction } from './ui-kit.tsx';
@@ -26,6 +27,7 @@ const THEMES: Record<MemberCardTheme, (context: MemberCardSlotContext) => Member
   deepseek: useDeepSeekCard,
   minimax: useMinimaxCard,
   grok: useGrokCard,
+  qoder: useQoderCard,
 };
 
 /* ---------- Spring physics: fixed 240 Hz steps, idle once everything settles ---------- */
@@ -355,8 +357,8 @@ export function MemberCardReveal({
           <div className="mcard-shadow" />
           <div className="mcard-tilt">
             <div className="mcard-face mcard-front">
-              <div className="mcard-art">
-                <img className="mcard-art-img" src={art.src} alt="" draggable={false} />
+              <div className="mcard-art" data-art={art.src ? 'image' : 'blank'}>
+                {art.src ? <img className="mcard-art-img" src={art.src} alt="" draggable={false} /> : null}
                 <div className="mcard-layer mcard-art-shade" />
                 <div className="mcard-layer mcard-foil" />
                 <div className="mcard-layer mcard-sparkle" style={slots.sparkle ? { backgroundImage: `url(${slots.sparkle})` } : undefined} />

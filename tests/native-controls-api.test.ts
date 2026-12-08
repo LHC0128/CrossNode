@@ -7,8 +7,8 @@ import {randomUUID} from 'node:crypto';
 import {createFixture} from '../scripts/fixture.ts';
 import {Host} from '../packages/p0-host/src/host.ts';
 import {Backend} from '../packages/coordinator/src/backend.ts';
-import {defaultNativeControls,resolveNativeControls,agentControlCapabilities} from '../packages/agent-host/src/native-controls.ts';
-import {nativePermissionPatch,selectedNativePermission} from '../packages/workbench/src/lib-native-controls.ts';
+import {defaultNativeControls,resolveNativeControls,agentControlCapabilities,nativeBridgePermission,nativeRequiresFullAccess} from '../packages/agent-host/src/native-controls.ts';
+import {nativePermissionPatch,restrictNativeControlCapabilities,selectedNativePermission,type NativeControlCapabilities} from '../packages/workbench/src/lib-native-controls.ts';
 import {PROTOCOL_VERSION} from '../packages/contracts/src/index.ts';
 
 async function setup(t:any) {
@@ -34,6 +34,47 @@ test('native catalog preserves agent dimensions and rejects foreign or invalid c
   assert.equal(new Set(options.map(o=>JSON.stringify(o.controls))).size,options.length);
   assert.throws(()=>resolveNativeControls('claude',defaultNativeControls('codex')),{code:'INVALID_CONFIG'});
   assert.throws(()=>resolveNativeControls('dsh',{sandbox_mode:'workspace-write',approval_policy:'auto'}),{code:'INVALID_CONFIG'});
+});
+
+test('Qoder advertises only its Crossnode-managed default mode and fails closed on every other one',()=>{
+  // The backend capability payload must satisfy the workbench presentation contract.
+  const caps:NativeControlCapabilities=agentControlCapabilities('qoder');
+  assert.equal(caps.provider,'qoder');
+  assert.deepEqual(caps.permissions.map(option=>option.id),['default']);
+  assert.deepEqual(caps.permissions.map(option=>option.controls),[{provider:'qoder',permission_mode:'default'}]);
+  assert.equal(caps.permissions[0].legacy_mode,'ask');
+  assert.deepEqual(caps.default_controls,{provider:'qoder',permission_mode:'default'});
+  assert.equal(caps.default_permission_id,null);
+  assert.equal(caps.functions.plan.supported,false);
+  assert.equal(caps.functions.compact.supported,false);
+  assert.equal(caps.claude_modes,undefined);
+  assert.equal(caps.codex_modes,undefined);
+  assert.equal(caps.slash_commands,undefined);
+  assert.equal('native_axes' in caps,false);
+  assert.equal(agentControlCapabilities('qoder',undefined,undefined,'default').default_permission_id,'default');
+  assert.equal(agentControlCapabilities('qoder',undefined,undefined,'danger-full-access').default_permission_id,null);
+
+  assert.deepEqual(defaultNativeControls('qoder'),{provider:'qoder',permission_mode:'default'});
+  assert.deepEqual(defaultNativeControls('qoder','full_access'),{provider:'qoder',permission_mode:'default'},'A legacy scope never widens a Qoder native mode');
+  assert.deepEqual(resolveNativeControls('qoder',{provider:'qoder',permission_mode:'default'}),{provider:'qoder',permission_mode:'default'});
+  assert.deepEqual(resolveNativeControls('qoder',undefined),{provider:'qoder',permission_mode:'default'});
+  for(const permission_mode of ['yolo','acceptEdits','auto','dontAsk','plan','read-only','danger-full-access'])
+    assert.throws(()=>resolveNativeControls('qoder',{provider:'qoder',permission_mode}),{code:'NATIVE_PERMISSION_UNAVAILABLE'});
+  assert.throws(()=>resolveNativeControls('qoder',{provider:'qoder',permission_mode:'default',sandbox_mode:'workspace-write'}),{code:'NATIVE_PERMISSION_UNAVAILABLE'});
+  assert.throws(()=>resolveNativeControls('qoder',{provider:'qoder',permission_mode:'default',approval_policy:'never'}),{code:'NATIVE_PERMISSION_UNAVAILABLE'});
+  assert.throws(()=>resolveNativeControls('qoder',{provider:'qoder',permission_mode:'default',fast_mode:true}),'Fast mode belongs to Claude Code or Codex.');
+
+  assert.equal(nativeBridgePermission({provider:'qoder',permission_mode:'default'}),'ask');
+  assert.equal(nativeBridgePermission({provider:'qoder',permission_mode:'default'},'read_only'),'read_only');
+  assert.equal(nativeRequiresFullAccess({provider:'qoder',permission_mode:'default'}),false);
+
+  // The backend payload and the frontend clamp agree, so no stale mode can reappear.
+  const clamped=restrictNativeControlCapabilities(caps)!;
+  assert.deepEqual(clamped.permissions.map(option=>option.controls),[{provider:'qoder',permission_mode:'default'}]);
+  assert.equal(clamped.functions.plan.supported,false);
+  assert.equal(clamped.functions.compact.supported,false);
+  assert.equal(selectedNativePermission(clamped,{provider:'qoder',permission_mode:'default'})?.id,'default');
+  assert.equal(selectedNativePermission(clamped,{provider:'qoder',permission_mode:'yolo'}),undefined);
 });
 
 test('native Plan restores selected base permissions and never loses full access confirmation',async t=>{

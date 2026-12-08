@@ -143,6 +143,8 @@ export type CharacterRenderer = (props: {
   surface?: 'squad-card' | 'board';
   animated?: boolean;
   preview?: boolean;
+  /** Seeds the neutral character's colour so each member keeps its own tone. */
+  seedId?: string;
 }) => ReactNode;
 
 const registry = new Map<string, CharacterRenderer>();
@@ -153,6 +155,14 @@ const CODEX_REF = 'codex';
 const ANTIGRAVITY_REF = 'antigravity';
 const MINIMAX_REF = 'minimax';
 const GROK_REF = 'grok';
+/** Qoder has no character pack of its own, so it renders the neutral built-in default. */
+const QODER_REF = 'qoder';
+/**
+ * Character keys whose built-in pack has no clips at all. They render the neutral default
+ * character (an inline SVG, never a broken media element) and must not claim a queued
+ * milestone, because there is nothing to play for it.
+ */
+const NEUTRAL_REFS: ReadonlySet<string> = new Set([QODER_REF]);
 
 const CharacterProviders = createContext<ReadonlyMap<string, string>>(new Map());
 const CharacterAnimations = createContext<AnimationCatalogue | null>(null);
@@ -725,6 +735,15 @@ registerCharacter(CLAUDE_REF, (props) => props.animated || props.preview
 registerCharacter(DEEPSEEK_REF, (props) => props.animated || props.preview
   ? <DeepseekVideo {...props} />
   : <DailyAvatar size={props.size} label={props.label} pack={dailyPackFor(props.surface, 'deepseek')} />);
+/**
+ * The neutral default character every CLI type without its own pack uses. It is an inline SVG,
+ * so it renders in every state without media, and it has no celebration clip to play.
+ */
+function NeutralCharacter({ state, size, label, seedId }: Parameters<CharacterRenderer>[0]) {
+  useLocale();
+  return <Pebble seedId={seedId ?? 'default'} state={state} size={size} label={label} />;
+}
+registerCharacter(QODER_REF, (props) => <NeutralCharacter {...props} />);
 export function registerCharacter(ref: string, renderer: CharacterRenderer) {
   registry.set(ref, renderer);
 }
@@ -741,7 +760,9 @@ function BuiltinAnimationFrame({ provider, slot, size, label, moving, framing = 
   const ref = characterRefForProvider(provider);
   const state = presenceForAnimationSlot(slot);
   const renderer = ref ? registry.get(ref) : undefined;
-  if (!ref || !renderer) return <Pebble seedId="default" state={state} size={size} label={label} />;
+  // A neutral key (qoder) has no pack to draw a still from, so it keeps the default character
+  // in both the still and the moving branch instead of borrowing another provider's poster.
+  if (!ref || !renderer || NEUTRAL_REFS.has(ref)) return <Pebble seedId="default" state={state} size={size} label={label} />;
   if (moving) return renderer({ state, actionId: slot === 'milestone' ? 'milestone_level_up' : null, size, label, framing,
     animated: slot !== 'daily', preview: slot !== 'daily', surface, onActionEnd });
   const clip = slot === 'daily' ? 'daily' : slot === 'milestone' ? 'celebration' : state === 'waiting_approval' ? 'waiting_user' : state === 'stale' ? 'long_idle' : state === 'working' || state === 'waiting_dependency' ? 'working' : 'idle';
@@ -811,13 +832,17 @@ export function Avatar({
   const catalogue = useContext(CharacterAnimations);
   const resolvedProvider = provider ?? providers.get(seedId);
   const ref = characterRefFor(seedId, appearance, resolvedProvider);
+  const renderer = ref ? registry.get(ref) : undefined;
   const binding = useMemo(() => resolveAnimationBinding(catalogue, seedId, resolvedProvider), [catalogue, seedId, resolvedProvider]);
   const recordedState = activityState ?? state;
   const interrupted = interruptsAnimationMilestone(recordedState, activityPhase);
   const bindingPackId = binding?.pack.id ?? null;
+  // Only a registered pack or an imported binding can actually play a milestone clip; a neutral
+  // key (qoder) must leave its queued celebration alone instead of wedging the avatar.
+  const canCelebrate = !!renderer && !NEUTRAL_REFS.has(ref!);
   const [celebrating, setCelebrating] = useState(false);
   useEffect(() => {
-    if (!animated || preview || (!ref && !bindingPackId)) { setCelebrating(false); return; }
+    if (!animated || preview || (!canCelebrate && !bindingPackId)) { setCelebrating(false); return; }
     // A queued celebration waits while this avatar is hidden or showing an alert, then plays once.
     const claim = () => {
       if (document.hidden || interrupted) return;
@@ -827,7 +852,7 @@ export function Avatar({
     const unsubscribe = subscribeCelebrations(claim);
     document.addEventListener('visibilitychange', claim);
     return () => { unsubscribe(); document.removeEventListener('visibilitychange', claim); };
-  }, [seedId, celebrationScope, animated, preview, ref, bindingPackId, interrupted]);
+  }, [seedId, celebrationScope, animated, preview, canCelebrate, bindingPackId, interrupted]);
   useEffect(() => { if (interrupted) setCelebrating(false); }, [interrupted]);
   const milestone = celebrating && !interrupted;
   // Safety watchdog: a one-shot celebration must never wedge the avatar permanently if a
@@ -845,7 +870,6 @@ export function Avatar({
     onActionEnd={() => setCelebrating(false)}
     renderBuiltin={(builtinProvider, slot, moving) => <BuiltinAnimationFrame provider={builtinProvider} slot={slot} size={size} label={label}
       moving={moving} framing={framing} surface={surface} onActionEnd={() => setCelebrating(false)} />} />;
-  const renderer = ref ? registry.get(ref) : undefined;
   const derivedActionId = milestone
     ? 'milestone_level_up'
     : waitingForUser
@@ -858,7 +882,7 @@ export function Avatar({
       // Keyed by character only: alerts change the clip through the normal pose transition
       // (the milestone action is already dropped while interrupted), never by remounting.
       <span key={ref} role="img" aria-label={label} style={{ display: 'inline-block', width: size, height: size, flexShrink: 0, verticalAlign: 'middle' }}>
-        {renderer({ state, actionId: derivedActionId, size, label, framing, surface, animated, preview, onActionEnd: () => setCelebrating(false) })}
+        {renderer({ state, actionId: derivedActionId, size, label, framing, surface, animated, preview, seedId, onActionEnd: () => setCelebrating(false) })}
       </span>
     );
   return <Pebble seedId={seedId} state={state} size={size} label={label} />;

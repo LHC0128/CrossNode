@@ -235,6 +235,39 @@ const PROVIDER_CAPABILITIES: Readonly<Record<AgentProvider, Readonly<ProviderCap
       notes: 'Grok Build ACP v1 stdio runtime wired with native weekly quota, model catalog, compact, and head-only fork (assumes no concurrent external native session mutations).',
     }),
   }),
+  qoder: Object.freeze({
+    provider: 'qoder',
+    // ProviderPlatform is 'linux' | 'darwin' | 'win32'. Only win32 has been
+    // observed (qoderclicn.exe v1.1.107); macOS/Linux are unverified.
+    supported_platforms: Object.freeze(['win32'] as const),
+    // 'adapter_configurable' | 'unsupported' — no Qoder web-search surface verified.
+    native_web_search: 'unsupported',
+    live_inference_update: false,
+    idle_retirement: false,
+    // No cold reader and no Qoder ACP prewarm surface in this phase.
+    fresh_prewarm: false,
+    resume_prewarm: false,
+    prompt_anchor_receipt: false,
+    native_fork: true,
+    native_fork_scope: 'head_only',
+    native_compact: false,
+    native_goal: false,
+    native_interjection: true,
+    max_turns_enforced: false,
+    requires_exclusive_home: false,
+    dsh_restrictions: Object.freeze([] as const),
+    // Qoder has no account probe in this phase.
+    account_probe_source: null,
+    // Qoder is local-only, so there is no remote executable field to resolve.
+    remote_executable_field: null,
+    subagents: Object.freeze({
+      status: 'pending_runtime_verification',
+      runtime_surface: 'Qoder CLI ACP (not yet implemented)',
+      per_task_stop: false,
+      native_attempt_tracking: false,
+      notes: 'Qoder ships native subagents, but ACP observation, per-child stop and attempt tracking are unverified until the Qoder ACP runtime lands; no subagent surface may be advertised before then.',
+    }),
+  }),
 });
 
 export function providerCapabilities(provider: AgentProvider): Readonly<ProviderCapabilitySnapshot> {

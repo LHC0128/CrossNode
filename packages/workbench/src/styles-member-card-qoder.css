@@ -1,0 +1,98 @@
+/* Qoder's blank plate (member-card-qoder.tsx). Scoped under .mcard-overlay[data-member='qoder'].
+   There is no Qoder illustration, so the art window is printed as an empty slate plate with a
+   large terminal prompt; the shared foil, sheen and glare layers still run over it. */
+
+.mcard-overlay[data-member='qoder'] {
+  --mc-qd-plate: #262c36;
+  --mc-qd-plate-2: #161a20;
+  --mc-qd-line: #8fa6c4;
+}
+
+/* The art window: a ruled plate instead of an illustration. */
+.mcard-overlay[data-member='qoder'] .mcard-art {
+  background:
+    radial-gradient(120% 90% at 50% 34%, rgb(143 166 196 / 0.22) 0%, transparent 62%),
+    repeating-linear-gradient(0deg, rgb(250 249 245 / 0.05) 0 1px, transparent 1px 6.5%),
+    repeating-linear-gradient(90deg, rgb(250 249 245 / 0.05) 0 1px, transparent 1px 4.6%),
+    linear-gradient(160deg, var(--mc-qd-plate) 0%, var(--mc-qd-plate-2) 100%);
+}
+.mcard-overlay[data-member='qoder'] .mcard-art::before {
+  /* The prompt sits under the shared shade, foil and sparkle layers, so it stays a watermark. */
+  content: '>_';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 30cqw;
+  font: 500 24cqw/1 var(--mono);
+  letter-spacing: -0.04em;
+  color: rgb(250 249 245 / 0.2);
+  user-select: none;
+}
+
+.mcard-overlay[data-member='qoder'] .mcard-hdr-brand svg {
+  color: var(--mc-qd-line);
+}
+.mcard-overlay[data-member='qoder'] .mcard-start:hover:not(:disabled) {
+  border-color: rgb(143 166 196 / 0.7);
+  box-shadow: 0 0.25cqw 0.9cqw rgb(31 30 29 / 0.06), 0 0 0 0.6cqw rgb(143 166 196 / 0.16);
+}
+.mcard-overlay[data-member='qoder'] .mcard-start:focus-visible {
+  outline-color: var(--mc-qd-line);
+}
+.mcard-overlay[data-member='qoder'] .mcard-send {
+  background: #4d5b6e;
+}
+.mcard-overlay[data-member='qoder'] .mcard-start:hover:not(:disabled) .mcard-send {
+  background: #3c4858;
+}
+
+.mcard-qd-prompt {
+  flex: none;
+  font: 600 3.4cqw/1 var(--mono);
+  color: var(--mc-muted);
+}
+
+.mcard-qd-seal {
+  right: 8.4cqw;
+  bottom: 31.8cqw;
+  width: 15cqw;
+  height: 15cqw;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0.9cqw;
+  background:
+    radial-gradient(circle at 38% 32%, #5c6b80 0%, #3f4b5c 48%, #2c3543 100%) content-box,
+    conic-gradient(from calc(var(--px, 0) * 220deg + var(--py, 0) * 110deg), #dfe6f1, #f2efe2, #dce9e2, #d9e4f2, #e6e0f1, #f1e0e6, #dfe6f1);
+  box-shadow: 0 1.6cqw 3.2cqw rgb(10 14 20 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  transform: translateZ(42px);
+}
+.mcard-qd-seal svg {
+  width: 8.6cqw;
+  height: 8.6cqw;
+  color: var(--mc-ivory);
+  transform: rotate(calc(var(--px, 0) * 24deg));
+}
+
+/* ---------- Back ---------- */
+.mcard-overlay[data-member='qoder'] .mcard-back {
+  background: radial-gradient(120% 90% at 30% 18%, #4b586b 0%, #343e4d 44%, #222933 100%);
+}
+.mcard-overlay[data-member='qoder'] .mcard-back-name {
+  font: 400 9.4cqw/1.1 var(--serif);
+}
+.mcard-qd-back-glyph {
+  left: 32cqw;
+  top: 26cqw;
+  width: 36cqw;
+  height: 36cqw;
+  color: rgb(250 249 245 / 0.5);
+  transform: rotateY(180deg) translateZ(30px);
+  filter: drop-shadow(0 1.4cqw 2cqw rgb(6 10 16 / 0.4));
+}
+.mcard-qd-back-glyph svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(calc(var(--px, 0) * -30deg + var(--py, 0) * 12deg));
+}

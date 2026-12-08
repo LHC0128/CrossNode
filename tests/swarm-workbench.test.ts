@@ -709,3 +709,23 @@ test('isCoordinatorCalmStandby distinguishes completed standby from genuine deci
     false,
   );
 });
+
+test('qoder profiles are swarm-eligible alongside the other adapters', () => {
+  const qoder = profile('p_qoder', 'Qoder CLI', 'qoder', { model: 'auto' });
+  assert.deepEqual(
+    swarmSlotCandidates([...profiles, qoder]).map((p) => p.id),
+    ['p_claude', 'p_claude_max', 'p_codex', 'p_agy', 'p_qoder'],
+  );
+  const { slots } = extractSwarmSlots('整理仓库，@Qoder CLI 做一次全量检查。', [...profiles, qoder]);
+  assert.deepEqual(slots, [
+    {
+      agent_profile_id: 'p_qoder',
+      provider: 'qoder',
+      node_id: 'local',
+      model: 'auto',
+      reasoning_effort: null,
+      max_instances: 1,
+      display_label: 'Qoder CLI · auto',
+    },
+  ]);
+});

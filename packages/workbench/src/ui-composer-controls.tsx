@@ -232,7 +232,7 @@ export function ModelMenu({
   const isClaude = profile.provider === 'claude';
   const isCodex = profile.provider === 'codex';
   const isAntigravity = profile.provider === 'antigravity';
-  const showSubagentPolicy = Boolean(onChangeSubagentPolicy);
+  const showSubagentPolicy = Boolean(onChangeSubagentPolicy) && profile.provider !== 'qoder';
   const codexFast =
     profile.provider === 'codex' && codexModes?.fast_mode.supported === true && !!onChangeCodexModes;
   // The member's own choice: its provider's effort panel, or the plain slider.
@@ -478,7 +478,7 @@ export function ModelMenu({
   };
 
   const controlItems: MenuItem[] = [
-    ...(onChangeSubagentPolicy
+    ...(onChangeSubagentPolicy && showSubagentPolicy
       ? [
           {
             id: 'submenu:subagent_policy',

@@ -143,7 +143,7 @@ export async function probeRemoteRuntimeStopped(input: RemoteRuntimeRecoveryInpu
   if (platform !== 'linux' && platform !== 'win32')
     return {stopped:false,reason:'REMOTE_PLATFORM_UNSUPPORTED'};
   try {
-    if (!['dsh','claude','codex','antigravity','minimax','zcode','grok'].includes(input.provider) || !path.isAbsolute(input.runtime_directory) ||
+    if (!['dsh','claude','codex','antigravity','minimax','zcode','grok','qoder'].includes(input.provider) || !path.isAbsolute(input.runtime_directory) ||
         (input.dsh_home !== undefined && !path.isAbsolute(input.dsh_home))) throw new Error('Invalid binding.');
     const uid = platform === 'linux' ? (options.uid ?? process.getuid?.()) : 0;
     if (uid === undefined) throw new Error('Execution user unavailable.');

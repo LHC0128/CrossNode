@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 
-async function fixture({ existing = false, testOutcome = 'succeeded' as 'succeeded' | 'failed' | 'unknown' | 'unknown-first' | 'unknown-rejected' | 'running' } = {}) {
+async function fixture({ existing = false, testOutcome = 'succeeded' as 'succeeded' | 'failed' | 'unknown' | 'unknown-first' | 'unknown-rejected' | 'running', catalogOverride = {} } = {}) {
   const src = path.resolve('packages/workbench/src').replaceAll('\\', '/');
   const bundle = await build({ stdin: { contents: `import React,{useState}from'react';import{createRoot}from'react-dom/client';
     import ${JSON.stringify(src + '/styles.css')};import ${JSON.stringify(src + '/styles-theme.css')};import ${JSON.stringify(src + '/styles-extra.css')};import ${JSON.stringify(src + '/styles-feedback.css')};
@@ -28,7 +28,7 @@ async function fixture({ existing = false, testOutcome = 'succeeded' as 'succeed
   page.on('pageerror', error => errors.push(error.message));
   const pack = { id: 'my-animation', revision: 3, name: '我的鲸鱼伙伴', base: 'standalone', builtin_provider: null, poster_media_id: 'poster', slots: {}, created_at: '', updated_at: '', archived_at: null };
   const catalogue = { packs: [pack, { ...pack, id: 'archived', name: '已归档套装', archived_at: '2026-01-01' }], pack_versions: [], bindings: [], media: [{ id: 'poster', label: 'poster', hash: 'sha256:' + 'a'.repeat(64), mime_type: 'image/png', source_mime_type: 'image/png', bytes: 80, width: 1, height: 1, duration_ms: null, animated: false, url: '/poster.png', poster_url: '/poster.png', compact_url: null, created_at: '', archived_at: null }] };
-  const catalog = { provider: 'claude', models: [], current_model: null, current_reasoning_effort: null, model_called: false, reason: null };
+  const catalog = { provider: 'claude', models: [], current_model: null, current_reasoning_effort: null, model_called: false, reason: null, ...catalogOverride };
   await page.route('**/api/v1/rpc', async route => {
     const request = route.request().postDataJSON(); calls.push(request);
     let data: any;
@@ -260,4 +260,39 @@ test('default character preview inherits the provider binding before the global 
   await f.page.locator('.agent-animation-foot').getByText('全局角色', { exact: true }).waitFor();
   assert.equal(f.calls.some(call => /create|character_bindings.set|test.start/.test(call.method)), false);
   assert.deepEqual(f.errors, []);
+});
+
+test('a Qoder profile saves the reasoning level its catalog offers and never a native configuration', { timeout: 30000 }, async t => {
+  const levels = [
+    { id: 'tier-1', name: 'Tier One' }, { id: 'tier-2', name: 'Tier Two' },
+    { id: 'tier-3', name: 'Tier Three' }, { id: 'tier-4', name: 'Tier Four' },
+  ];
+  const f = await fixture({ catalogOverride: {
+    provider: 'qoder', source: 'agent', checked_at: new Date().toISOString(),
+    current_model: 'qoder-auto', current_reasoning_effort: 'tier-4',
+    models: [{ id: 'qoder-auto', name: 'Auto', is_default: true, reasoning_efforts: levels, default_reasoning_effort: 'tier-4' }],
+  } }); t.after(f.close);
+  const { page, calls, errors } = f;
+  await page.getByRole('button', { name: '高级设置', exact: true }).click();
+  await page.getByRole('button', { name: 'Agent 类型', exact: true }).click();
+  await page.getByRole('combobox', { name: '搜索 Agent' }).fill('qoder');
+  await page.getByRole('combobox', { name: '搜索 Agent' }).press('Enter');
+  await page.getByRole('textbox', { name: /档案 ID/ }).fill('qoder-local');
+  await page.getByRole('textbox', { name: '名称', exact: true }).fill('Qoder 成员');
+  await page.getByRole('textbox', { name: /可执行文件/ }).fill('C:/fixture/qoder.exe');
+  // Qoder offers no native configuration reference, so the toggle is not rendered at all.
+  assert.equal(await page.getByRole('checkbox', { name: /引用一份原生配置/ }).count(), 0);
+  const effort = page.getByRole('combobox', { name: /推理强度/ });
+  await effort.locator('option[value="tier-2"]').waitFor({ state: 'attached' });
+  await effort.selectOption('tier-2');
+  await page.getByRole('button', { name: '登记', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const created = calls.filter(call => call.method === 'agent_profiles.create');
+  assert.equal(created.length, 1);
+  assert.equal(created[0].params.provider, 'qoder');
+  assert.equal(created[0].params.reasoning_effort, 'tier-2');
+  assert.equal('native_config' in created[0].params, false);
+  assert.equal('subagent_policy' in created[0].params, false);
+  assert.equal(created[0].params.web_search, 'disabled');
+  assert.deepEqual(errors, []);
 });

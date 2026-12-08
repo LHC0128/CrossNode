@@ -224,6 +224,13 @@ async function testAgent(input: TestInput) {
   const mcpFile = path.join(directory, 'agent-test.mcp.json');
   try {
     output({ kind: 'agent_test.stage', stage: 'preparing' });
+    // Qoder exposes no headless connection-test surface. Fail closed with the module's
+    // existing unsupported-configuration code before any marker, credential or child
+    // process side effect, instead of falling through to the DSH adapter.
+    if (input.profile.provider === 'qoder')
+      throw Object.assign(new Error('Qoder has no connection test surface.'), {
+        code: 'INVALID_CONFIG',
+      });
     if (!input.profile.executable || !path.isAbsolute(input.profile.executable)) {
       failure = 'INVALID_CONFIG';
     } else {

@@ -44,7 +44,7 @@ test('the agent checklist is allowed without an execution-grant round trip',asyn
 });
 
 test('native control choices need no second confirmation and preserve selected sandbox and work-mode semantics',()=>{
- for(const provider of ['claude','codex','dsh','antigravity'] as const){
+ for(const provider of ['claude','codex','dsh','antigravity','qoder'] as const){
   const caps=agentControlCapabilities(provider);
   assert.ok(caps.permissions.every(option=>option.requires_confirmation===false));
   assert.deepEqual(caps.default_controls,defaultNativeControls(provider));

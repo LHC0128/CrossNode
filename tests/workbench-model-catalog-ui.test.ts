@@ -22,7 +22,28 @@ function pending(account = 'a'): ModelCatalog {
   return { ...directory([], account), source: 'unavailable', reason: 'MODEL_CATALOG_PENDING' };
 }
 
-async function fixture(t: TestContext, initial = directory(), { provider = 'claude', styled = false, fastMode = false, slash = false } = {}) {
+/**
+ * A Qoder catalog as the resident ACP reader reports it. The level ids are deliberately not
+ * a built-in ladder: the UI must render whatever the payload carries, and nothing else.
+ */
+const QODER_LEVELS = [
+  { id: 'tier-1', name: 'Tier One' },
+  { id: 'tier-2', name: 'Tier Two' },
+  { id: 'tier-3', name: 'Tier Three' },
+  { id: 'tier-4', name: 'Tier Four' },
+];
+function qoderDirectory(levels = QODER_LEVELS): ModelCatalog {
+  const catalog = directory(['Auto', 'Pro']);
+  catalog.provider = 'qoder';
+  catalog.current_model = 'auto';
+  catalog.models = catalog.models.map(model => ({
+    ...model, is_default: model.id === 'auto', reasoning_efforts: levels,
+    default_reasoning_effort: levels.at(-1)?.id ?? null,
+  }));
+  return catalog;
+}
+
+async function fixture(t: TestContext, initial = directory(), { provider = 'claude', styled = false, fastMode = false, slash = false, subagent = false } = {}) {
   const menu = path.resolve('packages/workbench/src/ui-composer-controls.tsx').replaceAll('\\', '/');
   const hook = path.resolve('packages/workbench/src/ui-model-options.tsx').replaceAll('\\', '/');
   const quick = path.resolve('packages/workbench/src/sessions/quick-settings.ts').replaceAll('\\', '/');
@@ -67,6 +88,7 @@ async function fixture(t: TestContext, initial = directory(), { provider = 'clau
         <button onClick={()=>setProfile(p=>({...p,name:p.name+' renamed',model:'profile-only',reasoning_effort:'low'}))}>rename profile</button>
         <div style={{position:'fixed',right:30,bottom:30}}><ModelMenu profile={profile}
           model={selected.model} effort={selected.effort} modelProvider={selected.provider}
+          ${subagent ? `subagentPolicy={null} onChangeSubagentPolicy={policy=>{(window.policyChanges??=[]).push(policy)}}` : ''}
           disabled={running} running={running}
           claudeNativeControls={{provider:profile.provider,fast_mode:fast}}
           {...(modeCapability ? (profile.provider==='codex'
@@ -508,4 +530,74 @@ test('running turn disables model and effort controls (other agents), closes ope
   await f.page.getByRole('dialog').waitFor({ state: 'hidden' });
   await f.page.waitForTimeout(350);
   assert.equal(JSON.parse(await f.page.getByTestId('selection').innerText()).effort, null);
+});
+
+test('Qoder keeps the reasoning levels its catalog reports and still hides the subagent strategy', { timeout: 30000 }, async t => {
+  const f = await fixture(t, qoderDirectory(), { provider: 'qoder', subagent: true }); if (!f) return;
+  await f.page.goto(f.url);
+  await f.page.getByTestId('snapshot').filter({ hasText: 'Auto,Pro' }).waitFor();
+  await f.open();
+  await f.page.getByRole('menuitemradio', { name: /^Auto/ }).waitFor();
+  // No subagent observation over ACP: the strategy menu stays hidden for Qoder.
+  assert.equal(await f.page.getByRole('menuitem', { name: /^(Subagents|子任务策略)/ }).count(), 0);
+  await f.page.keyboard.press('Escape');
+  // The chip offers exactly the payload's levels; ids and names are the catalog's own.
+  const chip = f.page.getByRole('button', { name: /^Effort: / });
+  await chip.waitFor();
+  assert.match(await chip.getAttribute('aria-label') ?? '', /^Effort: Tier Four \(default\)/);
+  await chip.click();
+  const stops = f.page.getByRole('dialog').getByRole('button');
+  assert.deepEqual(await stops.allTextContents(), ['Tier One', 'Tier Two', 'Tier Three', 'Tier Four']);
+  await f.page.getByRole('dialog').getByRole('button', { name: 'Tier Two', exact: true }).click();
+  await f.page.getByTestId('selection').filter({ hasText: '"effort":"tier-2"' }).waitFor();
+  assert.match(await chip.getAttribute('aria-label') ?? '', /^Effort: Tier Two$/);
+  assert.deepEqual(await f.page.evaluate(() => (window as any).policyChanges ?? []), []);
+});
+
+test('a Qoder catalog without reasoning levels degrades cleanly instead of inventing levels', { timeout: 30000 }, async t => {
+  const f = await fixture(t, qoderDirectory([]), { provider: 'qoder', subagent: true }); if (!f) return;
+  await f.page.goto(f.url);
+  await f.page.getByTestId('snapshot').filter({ hasText: 'Auto,Pro' }).waitFor();
+  // Nothing to slide: no chip at all, and the model menu keeps working.
+  assert.equal(await f.page.getByRole('button', { name: /^Effort: / }).count(), 0);
+  await f.open();
+  await f.page.getByRole('menuitemradio', { name: /^Pro/ }).click();
+  await f.page.getByTestId('selection').filter({ hasText: '"model":"pro"' }).waitFor();
+  assert.equal(await f.page.getByRole('button', { name: /^Effort: / }).count(), 0);
+  assert.equal(await f.page.getByRole('menuitem', { name: /^(Subagents|子任务策略)/ }).count(), 0);
+});
+
+test('the Qoder model picker lists catalog levels and disables the select when the payload has none', { timeout: 30000 }, async t => {
+  const catalogs = { 'node-with': qoderDirectory(), 'node-without': qoderDirectory([]) };
+  const bundle = await build({ stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
+    import {useState} from 'react';import {createRoot} from 'react-dom/client';
+    import {ModelOptions} from './packages/workbench/src/ui-model-options.tsx';
+    const catalogs=${JSON.stringify(catalogs)};
+    window.fetch=async(url,init)=>{const q=JSON.parse(init.body);return new Response(JSON.stringify({api_version:'1',ok:true,request_id:q.request_id,data:catalogs[q.params.profile.node_id]}),{headers:{'Content-Type':'application/json'}})};
+    function Picker({nodeId}){const catalog=catalogs[nodeId];const[effort,setEffort]=useState('');
+      return <section data-testid={nodeId}><output>{effort}</output><ModelOptions
+        profile={{provider:'qoder',node_id:nodeId,executable:'/fixture/qoder',executable_args:[],environment_keys:[],web_search:'disabled'}}
+        initialCatalog={catalog} model={catalog.models[0].id} effort={effort} onChange={(model,next)=>setEffort(next)}/></section>}
+    createRoot(document.getElementById('root')).render(<><Picker nodeId="node-with"/><Picker nodeId="node-without"/></>);
+  ` }, bundle: true, write: false, outdir: 'memory', format: 'esm', jsx: 'automatic', loader: { '.css': 'empty', '.png': 'empty', '.jpg': 'empty', '.webp': 'empty', '.mp4': 'empty', '.svg': 'empty', '.woff': 'empty', '.woff2': 'empty' } });
+  const server = createServer((req, res) => {
+    if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(bundle.outputFiles[0].contents); return; }
+    res.end('<html data-locale="en"><div id="root"></div><script type="module" src="/app.js"></script></html>');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+  const browser = await testBrowser(t); if (!browser) return;
+  const page = await browser.newPage();
+  await page.goto('http://127.0.0.1:' + (server.address() as { port: number }).port);
+  const withLevels = page.getByTestId('node-with').locator('select').nth(1);
+  const withoutLevels = page.getByTestId('node-without').locator('select').nth(1);
+  await withLevels.locator('option[value="tier-4"]').waitFor({ state: 'attached' });
+  assert.deepEqual(await withLevels.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)), ['', 'tier-1', 'tier-2', 'tier-3', 'tier-4']);
+  assert.equal(await withLevels.isDisabled(), false);
+  await withLevels.selectOption('tier-3');
+  assert.equal(await page.getByTestId('node-with').locator('output').innerText(), 'tier-3');
+  // The graceful state when the Agent reports no levels: disabled, with the reason in its only entry.
+  assert.equal(await withoutLevels.isDisabled(), true);
+  assert.deepEqual(await withoutLevels.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)), ['']);
+  assert.match(await withoutLevels.locator('option').first().textContent() ?? '', /Agent provides no reasoning levels|Agent 未提供强度选项/);
 });

@@ -18,6 +18,7 @@ export const agentProviderOptions: readonly AgentProviderOption[] = [
   { id: 'minimax', label: 'MiniMax', vendor: 'MiniMax', aliases: ['minimax', 'mcode', 'mm', 'minimax-code'], badge: 'MM' },
   { id: 'zcode', label: 'ZCode', vendor: 'Z.AI / 智谱', aliases: ['zcode', 'z.ai', 'glm', 'zhipu'], badge: 'ZCode' },
   { id: 'grok', label: 'Grok', vendor: 'xAI', aliases: ['grok', 'grok-build', 'xai', 'x.ai', 'spacexai'], badge: 'Grok' },
+  { id: 'qoder', label: 'Qoder CLI', vendor: 'Qoder', aliases: ['qoder', 'qoderclicn', 'qodercn', 'qoder cn', 'qwen', '通义'], badge: 'QD' },
 ];
 
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/[\s_-]+/g, '');

@@ -303,7 +303,11 @@ export async function loadLocalAgent(input: unknown): Promise<AgentLoadResult> {
           : { kind: 'grok' };
     }
     profile.web_search = 'disabled';
-  } else if (!profile.native_config) {
+  } else if (profile.provider === 'claude' && !profile.native_config) {
+    // Without an explicit provider branch above, only Claude Code falls back to its
+    // default native configuration directory. Every other provider (including Qoder,
+    // which has no native_config arm in this phase) keeps native_config undefined
+    // rather than inheriting a Claude configuration reference.
     const home = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
     if ((await fs.stat(home).catch(() => null))?.isDirectory())
       profile.native_config = { kind: 'claude', config_dir: home };

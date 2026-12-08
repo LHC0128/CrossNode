@@ -359,6 +359,64 @@ test('Closing the owned control pipe cancels an unlimited attempted call without
   assert.equal(result.model_response_verified, false);
 });
 
+test('Qoder fails closed with no model attempt and no test-side files', async (t) => {
+  const f = await fixture(t);
+  const input = path.join(f.directory, 'input.json');
+  await fs.writeFile(
+    input,
+    JSON.stringify({
+      profile: {
+        id: 'test-agent',
+        name: 'Synthetic',
+        provider: 'qoder',
+        node_id: 'local',
+        executable: process.execPath,
+        executable_args: [path.resolve('tests/fixtures/agent-call-test-claude.mjs')],
+        environment_keys: ['AGENT_TEST_FIXTURE_MODE'],
+      },
+      nonce: randomBytes(32).toString('hex'),
+      timeout_ms: 5000,
+      monitor_stdin: false,
+    }),
+  );
+  let stdout = '',
+    stderr = '';
+  const child = spawn(process.execPath, [f.runner, input], {
+    cwd: f.directory,
+    windowsHide: true,
+    env: { ...process.env, AGENT_TEST_FIXTURE_MODE: 'success' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => (stdout += b));
+  child.stderr.on('data', (b) => (stderr += b));
+  const timer = setTimeout(() => child.kill(), 15000);
+  await new Promise<void>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', () => resolve());
+  });
+  clearTimeout(timer);
+  assert.equal(stderr, '');
+  const frames = stdout
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    frames.map((frame) => frame.kind),
+    ['agent_test.stage', 'agent_test.result'],
+  );
+  const result = frames.at(-1)!;
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'INVALID_CONFIG');
+  assert.equal(result.model_call_attempted, false);
+  assert.equal(result.model_response_verified, false);
+  assert.equal(result.exit_code, null);
+  assert.equal(result.tool_calls, 0);
+  assert.equal(result.response_sha256, null);
+  // No marker, MCP config or child process: the runner stopped before any side effect.
+  assert.deepEqual((await fs.readdir(f.directory)).sort(), ['input.json', 'runner.mjs']);
+});
+
 test('Unpinned native Codex configuration is rejected before any model attempt', async (t) => {
   const f = await fixture(t);
   const home = path.join(f.directory, 'codex-home');

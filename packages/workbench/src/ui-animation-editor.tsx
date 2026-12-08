@@ -38,8 +38,8 @@ const SLOT_LABEL: Record<AnimationSlot, string> = agentLabels({
   running_command: '执行命令', testing: '测试', building: '构建', browsing: '浏览',
   cancelling: '正在取消', finishing: '收尾',
 });
-const PROVIDERS = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'default'] as const;
-const BUILTIN_PROVIDERS = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'default'] as const;
+const PROVIDERS = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder', 'default'] as const;
+const BUILTIN_PROVIDERS = ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder', 'default'] as const;
 const IMPORT_PHASE: Record<string, string> = agentLabels({
   selected: '等待本机处理空位', reading: '读取本机文件', sending: '提交到本机', queued: '等待处理',
   checking: '检查文件', validating: '检查文件', inspecting: '检查媒体信息', probing: '读取媒体信息',
@@ -51,7 +51,7 @@ const IMPORT_PHASE: Record<string, string> = agentLabels({
 });
 
 function changed() { window.dispatchEvent(new Event(CHANGED)); }
-function providerTarget(provider?: string) { return provider && ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].includes(provider) ? provider : 'default'; }
+function providerTarget(provider?: string) { return provider && ['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(provider) ? provider : 'default'; }
 function providerName(provider: string) { return provider === 'default' ? agentT('其他 CLI', 'Other CLI') : providerLabel[provider] ?? provider; }
 function cloneDefinition(pack: AnimationPackDefinition): AnimationPackDefinition {
   return { name: pack.name, base: pack.base, builtin_provider: pack.builtin_provider, poster_media_id: pack.poster_media_id, slots: structuredClone(pack.slots) };
@@ -485,7 +485,7 @@ export function AnimationEditor({ profile, onApplied }: { profile?: Profile; onA
             {draft.definition.base === 'builtin' && (
               <Field label={agentT('内置角色', 'Built-in character')}>
                 <Select className="select" value={draft.definition.builtin_provider ?? 'codex'} onChange={event => edit({ builtin_provider: event.target.value as AnimationPackDefinition['builtin_provider'] })}>
-                  {BUILTIN_PROVIDERS.map(value => <option key={value} value={value}>{value === 'default' ? agentT('默认小人', 'Default character') : providerLabel[value]}</option>)}
+                  {BUILTIN_PROVIDERS.map(value => <option key={value} value={value}>{value === 'default' ? agentT('默认小人', 'Default character') : providerName(value)}</option>)}
                 </Select>
               </Field>
             )}

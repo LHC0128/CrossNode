@@ -45,6 +45,8 @@ export async function readQuotaProfile(
         signal,
       );
     }
+    // Qoder has no verified quota/account reader in this phase; never probe a CLI.
+    if (profile.provider === 'qoder') return unavailableQuota('qoder', 'unsupported_provider');
     if (profile.provider === 'antigravity') {
       return await readAntigravityQuota(
         {

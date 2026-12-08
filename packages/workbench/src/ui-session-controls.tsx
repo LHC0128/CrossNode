@@ -15,6 +15,7 @@ import {
   claudeModesPatch,
   resolveAntigravityEffortSelection,
   resolveAntigravityModelSelection,
+  restrictNativeControlCapabilities,
   type NativeControlCapabilities,
 } from './lib-native-controls.ts';
 import { modelCatalogKey, sharedModelCatalogCache } from './lib-model-catalog-cache.ts';
@@ -48,7 +49,7 @@ const reasonLabel: Record<string, string> = liveLabels(() => ({
 }));
 
 /** Session actions are exposed through slash commands. */
-export function ConversationControls({ conversation: c, nativeCapabilities, active, blocked, onChanged, onAccepted, onContext, onDiff, onNewConversation, onRename, onSideQuestion, onSwarm, onSendPrompt, onUpdateRuntime, children }: {
+export function ConversationControls({ conversation: c, nativeCapabilities: nativeCapabilitiesProp, active, blocked, onChanged, onAccepted, onContext, onDiff, onNewConversation, onRename, onSideQuestion, onSwarm, onSendPrompt, onUpdateRuntime, children }: {
   conversation: Conversation;
   nativeCapabilities?: NativeControlCapabilities;
   active: boolean;
@@ -76,6 +77,9 @@ export function ConversationControls({ conversation: c, nativeCapabilities, acti
 }) {
   useChatLocale();
   const capabilities = useCapabilities();
+  // Qoder's ACP surface has no plan mode and no compact command; clamp an unverified
+  // backend payload so neither can be offered.
+  const nativeCapabilities = restrictNativeControlCapabilities(nativeCapabilitiesProp);
   const compactEnabled = nativeCapabilities?.functions.compact.supported === true && featureFlag(capabilities, 'conversation_native_compaction') === true;
   const planEnabled = nativeCapabilities?.functions.plan.supported === true && featureFlag(capabilities, 'conversation_plan_mode') === true;
   const goalsEnabled = nativeCapabilities?.functions.goal.supported === true && featureFlag(capabilities, 'conversation_goals') === true;

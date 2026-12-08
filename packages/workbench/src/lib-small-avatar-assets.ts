@@ -24,7 +24,13 @@ import grok80Poster from './assets/grok/small/portrait-80.webp';
 import grok192 from './assets/grok/small/portrait-192.mp4';
 import grok192Poster from './assets/grok/small/portrait-192.webp';
 
-/** Two-tier compact portraits (80px standard, 192px HiDPI). */
+/**
+ * Two-tier compact portraits (80px standard, 192px HiDPI).
+ *
+ * Keys are character packs, not providers. `qoder` has no pack, so it is deliberately absent:
+ * ui-avatar.tsx renders the neutral inline default character for it instead of borrowing
+ * another member's portrait.
+ */
 export const smallAvatarSources: Record<'codex' | 'claude' | 'deepseek' | 'antigravityA' | 'minimax' | 'grok', readonly PortraitSource[]> = {
   codex: [
     { width: 80, src: codex80, poster: codex80Poster },

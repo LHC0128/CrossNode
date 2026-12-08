@@ -281,6 +281,7 @@ export function AgentLoaderEditor({
     if (profile && profile.provider === next.provider) {
       if (profile.model) next.model = profile.model;
       if (profile.model && profile.model_provider) next.model_provider = profile.model_provider;
+      // Effort levels come from the Agent's model catalog; Qoder advertises them too.
       if (profile.reasoning_effort) next.reasoning_effort = profile.reasoning_effort;
       if (profile.provider === "antigravity" && profile.subagent_policy)
         next.subagent_policy = profile.subagent_policy;

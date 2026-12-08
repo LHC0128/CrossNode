@@ -91,7 +91,7 @@ const ownerFilename = 'runtime-owner.json';
 /** Model choices do not identify the catalogue; all launch/configuration references do. */
 function residentCatalogKey(input: unknown): string | undefined {
   const parsed = catalogProfileSchema.safeParse(input);
-  if (!parsed.success || !['claude', 'codex', 'antigravity', 'minimax', 'zcode', 'grok'].includes(parsed.data.provider)) return undefined;
+  if (!parsed.success || !['claude', 'codex', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(parsed.data.provider)) return undefined;
   const { id: _id, name: _name, model: _model, reasoning_effort: _effort, subagent_policy: _subagentPolicy, ...profile } = parsed.data;
   return hash(canonical({ ...profile, environment_keys: [...profile.environment_keys].sort() }));
 }
@@ -205,7 +205,7 @@ async function observeLocalRuntime(input: LocalRecoveryInput, pid?: number): Pro
   // in a private child environment, not interpolated PowerShell source.
   const { stdout } = await execute('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', [
     '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
-    "$ErrorActionPreference='Stop'; $q=$env:CROSSNODE_RUNTIME_RECOVERY_QUERY|ConvertFrom-Json; $all=@(Get-CimInstance Win32_Process -ErrorAction Stop); $owner=@($all|Where-Object {$_.ProcessId -eq $q.pid}); $identity=$null; if($owner.Count -eq 1){$p=$owner[0]; $identity=@{pid=[int]$p.ProcessId;created_at=$p.CreationDate.ToUniversalTime().ToString('o',[Globalization.CultureInfo]::InvariantCulture);executable=$p.ExecutablePath}}; $needles=@($q.bootstrap,$q.home)|Where-Object {$_}; $matches=@($all|Where-Object {$line=$_.CommandLine; if(!$line){return $false}; $line=$line.Replace('/','\\'); foreach($needle in $needles){if($line.IndexOf($needle.Replace('/','\\'),[StringComparison]::OrdinalIgnoreCase) -ge 0){return $true}}; return $false}); @{supervisor=$identity;matching_workers=$matches.Count}|ConvertTo-Json -Depth 4 -Compress",
+    "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[Console]::OutputEncoding; $ErrorActionPreference='Stop'; $q=$env:CROSSNODE_RUNTIME_RECOVERY_QUERY|ConvertFrom-Json; $all=@(Get-CimInstance Win32_Process -ErrorAction Stop); $owner=@($all|Where-Object {$_.ProcessId -eq $q.pid}); $identity=$null; if($owner.Count -eq 1){$p=$owner[0]; $identity=@{pid=[int]$p.ProcessId;created_at=$p.CreationDate.ToUniversalTime().ToString('o',[Globalization.CultureInfo]::InvariantCulture);executable=$p.ExecutablePath}}; $needles=@($q.bootstrap,$q.home)|Where-Object {$_}; $matches=@($all|Where-Object {$line=$_.CommandLine; if(!$line){return $false}; $line=$line.Replace('/','\\'); foreach($needle in $needles){if($line.IndexOf($needle.Replace('/','\\'),[StringComparison]::OrdinalIgnoreCase) -ge 0){return $true}}; return $false}); @{supervisor=$identity;matching_workers=$matches.Count}|ConvertTo-Json -Depth 4 -Compress",
   ], { windowsHide: true, timeout: 5000, maxBuffer: 4096, encoding: 'utf8',
     env: { ...process.env, CROSSNODE_RUNTIME_RECOVERY_QUERY: JSON.stringify({ pid: pid ?? -1,
       bootstrap: path.join(input.runtime_directory, 'runtime-bootstrap.json'), home: input.dsh_home }) } });
@@ -2391,7 +2391,7 @@ export class ConversationRuntimes {
   }
 
   canInterruptSession(sessionId: string): boolean {
-    return [...this.entries.values()].some(entry => ['claude','codex','antigravity','minimax','zcode','grok'].includes(entry.provider) && entry.alive &&
+    return [...this.entries.values()].some(entry => ['claude','codex','antigravity','minimax','zcode','grok','qoder'].includes(entry.provider) && entry.alive &&
       !entry.closing && !entry.preparing && entry.interruptSupported && entry.controlVersion === 3 &&
       entry.active?.id === sessionId && !entry.active.controlAction && !!entry.active.nativeInputId &&
       !entry.active.signal?.aborted && !!entry.transport);
@@ -2711,7 +2711,7 @@ export class ConversationRuntimes {
     current.lastRuntimePhase = 'preparing_bridge';
     current.lastFrameAt = undefined;
     current.active = {
-      ...(['claude','codex','antigravity','minimax','zcode','grok'].includes(args.provider) ? {
+      ...(['claude','codex','antigravity','minimax','zcode','grok','qoder'].includes(args.provider) ? {
         ...(!args.control ? { expectedPromptHash: hash(args.native_goal === undefined ? options.prompt : '/goal ' + args.native_goal) } : {}),
         ...(options.resume ? {expectedNativeId:options.resume} : {})} : {}),
       id: args.id,
@@ -2722,14 +2722,14 @@ export class ConversationRuntimes {
       signal: options.signal,
       validateInterjection: options.validateInterjection,
       controlAction: args.control,
-      ...(['claude','codex','antigravity','minimax','zcode','grok'].includes(args.provider) ? { nativeIdentity: {
+      ...(['claude','codex','antigravity','minimax','zcode','grok','qoder'].includes(args.provider) ? { nativeIdentity: {
         ...(!options.resume&&!options.fork&&current.initialContext
           ? {id:current.initialContext.native_session_id} : {}),
         conflict: false, completed: false } } : {}),
       ...(liveSettingsBinding ? { liveSettingsBinding: {
         exact: hash(canonical(runtimeBinding)), reusable: liveSettingsBinding,
       } } : {}),
-      ...(['claude','codex','antigravity','minimax','zcode','grok'].includes(args.provider) && options.fork ? { forkReuse: {
+      ...(['claude','codex','antigravity','minimax','zcode','grok','qoder'].includes(args.provider) && options.fork ? { forkReuse: {
         binding: hash(canonical(runtimeBinding)), source: options.fork.source_native_session_id,
         completed: false, conflicting: false,
       } } : {}),
@@ -3272,6 +3272,30 @@ export class ConversationRuntimes {
               if(fork) fork.completed=native.completed && !fork.conflicting && fork.nativeId===native.id;
             }
           }
+          if(entry.provider==='qoder' && native && event?.method==='crossnode/qoder' && event.params && typeof event.params==='object') {
+            const qoderEvent=event.params.event;
+            if(qoderEvent==='session_started' || qoderEvent==='turn_started' || qoderEvent==='turn_finished') {
+              const id=event.params.sessionId;
+              if(typeof id!=='string' || !id || id.length>200 || /[\x00-\x1f\x7f]/.test(id) ||
+                  (turn.expectedNativeId!==undefined && turn.expectedNativeId!==id) ||
+                  (native.id!==undefined && native.id!==id)) native.conflict=true;
+              else native.id=id;
+              if(fork) {
+                if(typeof id!=='string' || !id || id.length>200 || /[\x00-\x1f\x7f]/.test(id) ||
+                    id===fork.source || (fork.nativeId!==undefined && fork.nativeId!==id)) fork.conflicting=true;
+                else fork.nativeId=id;
+              }
+            }
+            if(qoderEvent==='turn_started' && typeof event.params.nativeInputId==='string' && event.params.nativeInputId) {
+              if(turn.nativeInputId!==undefined && turn.nativeInputId!==event.params.nativeInputId) native.conflict=true;
+              else turn.nativeInputId=event.params.nativeInputId;
+            }
+            if(qoderEvent==='turn_finished') {
+              // Only a confirmed end_turn may certify this turn as completed.
+              native.completed=event.params.status==='completed' && event.params.stopReason==='end_turn';
+              if(fork) fork.completed=native.completed && !fork.conflicting && fork.nativeId===native.id;
+            }
+          }
           if (native && !event?.parent_tool_use_id && !event?.agent_id &&
               (event?.type === 'result' || (event?.type === 'system' && event.subtype === 'init'))) {
             const id = event.session_id;
@@ -3310,7 +3334,7 @@ export class ConversationRuntimes {
             codexInterrupt.data.request_id===turn.interruptRequestId && codexInterrupt.data.native_turn_id===turn.nativeInputId &&
             codexInterrupt.data.native_session_id===turn.nativeIdentity?.id;
           const cancelledReusable = frame.status === 'cancelled' && frame.reusable === true &&
-            entry.interruptSupported && (codexStopped || ['claude','antigravity','minimax','zcode','grok'].includes(entry.provider) && frame.codex_interrupt_receipt===undefined && interrupt.success &&
+            entry.interruptSupported && (codexStopped || ['claude','antigravity','minimax','zcode','grok','qoder'].includes(entry.provider) && frame.codex_interrupt_receipt===undefined && interrupt.success &&
             interrupt.data.request_id === turn.interruptRequestId &&
             interrupt.data.native_input_id === turn.nativeInputId &&
             interrupt.data.native_session_id === turn.nativeIdentity?.id) &&

@@ -117,6 +117,7 @@ export const providerLabel: Record<string, string> = {
   minimax: 'MiniMax',
   zcode: 'ZCode',
   grok: 'Grok',
+  qoder: 'Qoder CLI',
 };
 
 export const sessionStatus: Record<string, [string, Tone]> = liveMessages(() => ({

@@ -163,6 +163,17 @@ function installationOrigin(
       priority: 200,
     };
   }
+  // Qoder ships its CLI inside the client-managed `.qoder-cn` directory.
+  if (
+    candidate.provider === 'qoder' &&
+    paths.some((value) => /\/\.qoder-cn(?:\/|$)/i.test(value))
+  )
+    return {
+      origin: 'desktop_app',
+      originLabel: agentT("Qoder 客户端", "Qoder desktop"),
+      detail: agentT("随 Qoder 客户端更新", "Updated with Qoder desktop"),
+      priority: 200,
+    };
   const inNodeModules = paths.some((value) => /\/node_modules\//.test(value));
   if (inNodeModules) {
     const globalPackage = paths.some(

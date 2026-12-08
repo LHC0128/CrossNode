@@ -18,7 +18,7 @@ export type RuntimeFailurePhase =
   | 'waiting_model'
   | 'running';
 
-export type RuntimeFailureProvider = 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok';
+export type RuntimeFailureProvider = 'dsh' | 'codex' | 'claude' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder';
 const phases = new Set<RuntimeFailurePhase>([
   'preparing_bridge', 'forking_session', 'checking_configuration', 'preparing_agent', 'starting_cli',
   'initializing_agent', 'restoring_session', 'validating_message', 'configuring_permissions', 'submitting_message', 'waiting_model', 'running',

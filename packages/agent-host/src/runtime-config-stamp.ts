@@ -10,7 +10,7 @@ import { zcodeV2Dir } from './zcode-credentials.ts';
 import { grokHomeDirectory } from './grok-account.ts';
 
 type RuntimeConfigurationInput = {
-  provider: 'codex' | 'claude' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok';
+  provider: 'codex' | 'claude' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder';
   executable: string;
   executable_args?: string[];
   model?: string;

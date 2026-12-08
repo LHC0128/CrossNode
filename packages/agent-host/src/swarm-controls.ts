@@ -90,6 +90,11 @@ export function clampSwarmNativeControls(
     if (provider === 'grok') {
       return { provider: 'grok', permission_mode: 'read_only' };
     }
+    if (provider === 'qoder') {
+      // Qoder accepts only its Crossnode-managed `default` native mode; the read-only
+      // scope comes from the Swarm member grant, which already narrows the bridge tools.
+      return { provider: 'qoder', permission_mode: 'default' };
+    }
     return { provider: 'antigravity', permission_mode: 'read_only' };
   }
   if (swarm.worktree_jailed_writes) {

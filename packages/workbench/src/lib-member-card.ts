@@ -11,13 +11,13 @@ import type { Profile, Project } from './lib-types.ts';
  * Member collectible cards: a one-time reveal shown right after a new member profile is
  * registered. Each member type brings its own card; members without one skip the reveal.
  */
-export type MemberCardTheme = 'claude' | 'antigravity' | 'codex' | 'deepseek' | 'minimax' | 'grok';
+export type MemberCardTheme = 'claude' | 'antigravity' | 'codex' | 'deepseek' | 'minimax' | 'grok' | 'qoder';
 
 export type MemberCardArt = {
   /** Which printed design the reveal uses (member-card-*.tsx and its styles). */
   theme: MemberCardTheme;
-  /** 5:7 illustration for the card face. */
-  src: string;
+  /** 5:7 illustration for the card face; omitted by a card printed without artwork. */
+  src?: string;
   /** Printed card copy stays in English, like a physical collectible. */
   title: string;
   /** The member's own house, printed in the card's top corner. */
@@ -103,6 +103,19 @@ const CARD_ART: Partial<Record<Profile['provider'], MemberCardArt>> = {
         ),
     },
   } as Partial<Record<string, MemberCardArt>>),
+  // Qoder has no artwork of its own: its card is printed on a blank plate rather than
+  // borrowing another member's illustration. The art slot stays open for a later pack.
+  qoder: {
+    theme: 'qoder',
+    title: 'Qoder CLI',
+    house: 'Qoder',
+    maker: 'by Qoder',
+    blurb: () =>
+      t(
+        'Qoder CLI 是你在 Crossnode 里的新成员。它暂时沿用内置的默认形象，卡面留白；之后可以在「设置 → 管理 → 角色与动画」里导入素材，为它绑定专属动画。',
+        'Qoder CLI is a new member of your Crossnode crew. It uses the built-in default character for now and its card is printed without artwork; import your own media under Settings → Manage → Characters & animations to give it a custom animation.',
+      ),
+  },
 };
 
 export function memberCardArt(provider: Profile['provider']): MemberCardArt | null {
@@ -116,7 +129,7 @@ const decoded = new Map<string, Promise<void>>();
  * card opens fully drawn instead of popping in after the profile page has already shown.
  */
 export function preloadMemberCardArt(art?: MemberCardArt): Promise<void> {
-  const list = art ? [art] : Object.values(CARD_ART);
+  const list = (art ? [art] : Object.values(CARD_ART)).filter((item): item is MemberCardArt & { src: string } => !!item.src);
   return Promise.all(
     list.map((item) => {
       let ready = decoded.get(item.src);

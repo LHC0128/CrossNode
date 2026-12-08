@@ -303,7 +303,7 @@ export function deriveNativeRecoveryEffects(
   return pending.size ? 'read_only' : 'settled';
 }
 
-const providers = new Set(['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok']);
+const providers = new Set(['codex', 'claude', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder']);
 const interruptions = new Set([
   'host_restart',
   'runtime_transport_lost',

@@ -545,7 +545,8 @@ export async function readAgentModels(
               signal.throwIfAborted();
               // Claude, Antigravity, MiniMax, and ZCode share their resident session catalog for cold display;
               // Codex's resident reader performs a fresh model/list, including refreshes.
-              if ((effectiveProfile.provider==='codex' || !refresh && !cache.peek(key) && (effectiveProfile.provider==='claude' || effectiveProfile.provider==='antigravity' || effectiveProfile.provider==='minimax' || effectiveProfile.provider==='zcode' || effectiveProfile.provider==='grok')) && options.readResident) {
+              // Qoder has no cold reader at all: its models only exist inside a live ACP session.
+              if ((effectiveProfile.provider==='codex' || !refresh && !cache.peek(key) && (effectiveProfile.provider==='claude' || effectiveProfile.provider==='antigravity' || effectiveProfile.provider==='minimax' || effectiveProfile.provider==='zcode' || effectiveProfile.provider==='grok' || effectiveProfile.provider==='qoder')) && options.readResident) {
                 let reads = residentReads.get(nodes);
                 if (!reads) { reads = new Map(); residentReads.set(nodes, reads); }
                 let pending = reads.get(key);

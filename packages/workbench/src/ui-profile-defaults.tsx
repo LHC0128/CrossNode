@@ -6,7 +6,7 @@ import { useResource } from './lib-hooks.ts';
 import { forgetCachedLists } from './lib-list-cache.ts';
 import { hasAdvancedEffort, setAdvancedEffort, useAdvancedEffort } from './lib-effort-style.ts';
 import { formatDisplayModel, modelOptionDescription } from './lib-model-display.ts';
-import { codexPermissionOption, selectedNativePermission, type NativeControlCapabilities, type NativePermissionOption } from './lib-native-controls.ts';
+import { codexPermissionOption, restrictNativeControlCapabilities, selectedNativePermission, type NativeControlCapabilities, type NativePermissionOption } from './lib-native-controls.ts';
 import type { Profile } from './lib-types.ts';
 import { modelIdentifier } from '../../contracts/src/model-identifier-pattern.ts';
 import { MenuButton, type MenuItem, type MenuSection } from './ui-menu.tsx';
@@ -73,6 +73,7 @@ function profileBody(
 
 /** Short localized names that fit the overview cell; the native label stays in the menu. */
 function permissionShortLabel(provider: string, option: NativePermissionOption): string {
+  if (provider === 'qoder') return agentT('默认（逐项确认）', 'Default (ask every time)');
   if (provider === 'claude') {
     switch (option.id) {
       case 'auto': return agentT('自动审查', 'Auto');
@@ -263,7 +264,7 @@ export function ProfileSessionDefaults({
       : []),
   ];
 
-  const caps = controls.data;
+  const caps = restrictNativeControlCapabilities(controls.data);
   const permissionChoices = profileDefaultPermissionChoices(caps);
   const storedPermission =
     pendingPermission !== undefined ? (pendingPermission?.id ?? null) : (caps?.default_permission_id ?? null);
@@ -358,6 +359,8 @@ export function ProfileSessionDefaults({
       ];
 
   const isAntigravity = profile.provider === 'antigravity';
+  // Qoder exposes no subagent observation over ACP, so no strategy may be advertised for it.
+  const showSubagentPolicy = profile.provider !== 'qoder';
   const rawSubagentPolicy =
     pendingInference && pendingInference.subagentPolicy !== undefined
       ? pendingInference.subagentPolicy
@@ -434,7 +437,7 @@ export function ProfileSessionDefaults({
           <AdvancedEffortSwitch profile={profile} />
         ) : null}
       </header>
-      <div className="agents-defaults-grid" data-cols="4" role="list">
+      <div className="agents-defaults-grid" data-cols={showSubagentPolicy ? '4' : undefined} role="list">
       <div className="agents-defaults-field" role="listitem">
         <span className="agents-spec-label">{agentT('模型', 'Model')}</span>
         <MenuButton
@@ -485,21 +488,23 @@ export function ProfileSessionDefaults({
           sections={caps ? permissionSections : [{ id: 'permissions', items: permissionItems }]}
         />
       </div>
-      <div className="agents-defaults-field" role="listitem">
-        <span className="agents-spec-label">{agentT('子任务策略', 'Subagent strategy')}</span>
-        <MenuButton
-          className="agents-spec-trigger"
-          title={agentT('默认子任务策略：', 'Default subagent strategy: ') + subagentPolicyLabel(storedSubagentPolicy)}
-          label={
-            <span className="agents-spec-trigger-text">
-              <span className="agents-spec-value">{subagentPolicyLabel(storedSubagentPolicy)}</span>
-            </span>
-          }
-          disabled={archived}
-          busy={action.busy === 'subagent_policy'}
-          sections={[{ id: 'subagent-policy', items: subagentPolicyItems }]}
-        />
-      </div>
+      {showSubagentPolicy ? (
+        <div className="agents-defaults-field" role="listitem">
+          <span className="agents-spec-label">{agentT('子任务策略', 'Subagent strategy')}</span>
+          <MenuButton
+            className="agents-spec-trigger"
+            title={agentT('默认子任务策略：', 'Default subagent strategy: ') + subagentPolicyLabel(storedSubagentPolicy)}
+            label={
+              <span className="agents-spec-trigger-text">
+                <span className="agents-spec-value">{subagentPolicyLabel(storedSubagentPolicy)}</span>
+              </span>
+            }
+            disabled={archived}
+            busy={action.busy === 'subagent_policy'}
+            sections={[{ id: 'subagent-policy', items: subagentPolicyItems }]}
+          />
+        </div>
+      ) : null}
       </div>
       {action.error || permissionAction.error ? (
         <div className="agents-defaults-error">

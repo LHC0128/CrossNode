@@ -73,7 +73,7 @@ function observeWindowsBoot(): Promise<RuntimeBootIdentity | null> {
         // Fixed OS binary and fixed data-only command: no PATH lookup or user input.
         const { stdout } = await execute('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', [
           '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
-          "$ErrorActionPreference='Stop'; $boot=(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime.ToUniversalTime().ToString('o',[Globalization.CultureInfo]::InvariantCulture); $machine=(Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography' -Name MachineGuid -ErrorAction Stop).MachineGuid; $drives=@(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop | Select-Object DeviceID,DriveType); @{boot=$boot;machine=$machine;drives=$drives}|ConvertTo-Json -Depth 3 -Compress",
+          "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[Console]::OutputEncoding; $ErrorActionPreference='Stop'; $boot=(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime.ToUniversalTime().ToString('o',[Globalization.CultureInfo]::InvariantCulture); $machine=(Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography' -Name MachineGuid -ErrorAction Stop).MachineGuid; $drives=@(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop | Select-Object DeviceID,DriveType); @{boot=$boot;machine=$machine;drives=$drives}|ConvertTo-Json -Depth 3 -Compress",
         ], { windowsHide: true, timeout: 5000, maxBuffer: 4096, encoding: 'utf8' });
         observation = JSON.parse(stdout.trim());
       }

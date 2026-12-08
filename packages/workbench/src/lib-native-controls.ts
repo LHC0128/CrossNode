@@ -1,6 +1,6 @@
 /** Presentation contracts are intentionally provider-neutral: adapters own the choices. */
 export type NativeControls = {
-  provider?: 'claude' | 'codex' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok';
+  provider?: 'claude' | 'codex' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder';
   permission_mode?: string;
   approval_policy?: string;
   sandbox_mode?: string;
@@ -54,6 +54,56 @@ export type NativeControlCapabilities = {
     compact: { supported: boolean; implementation: 'native' | 'crossnode'; accepts_instructions?: boolean };
   };
 };
+
+/**
+ * Qoder's ACP session modes are `default`, `acceptEdits`, `auto`, `dontAsk` and `yolo`.
+ * Only `default` still routes every tool call through Crossnode's fail-closed permission
+ * request; the other four answer it inside the CLI and would bypass the MCP bridge
+ * allow-list. The UI therefore offers `default` alone, and any capability payload that
+ * names another mode is clamped rather than trusted.
+ */
+export const QODER_PERMISSION_MODE = 'default';
+
+export function qoderPermissionOption(): NativePermissionOption {
+  return {
+    id: 'default',
+    label: 'Default',
+    description: 'Ask before every action; Crossnode handles execution requests',
+    controls: { provider: 'qoder', permission_mode: QODER_PERMISSION_MODE },
+    legacy_mode: 'ask',
+    requires_confirmation: false,
+    available: true,
+    implementation: 'native',
+  };
+}
+
+/**
+ * Clamp a `qoder` capability payload to the one supported mode, and drop the surfaces the
+ * CLI does not expose (plan mode, native compaction, Claude/Codex session modes). Other
+ * providers are returned untouched. Reasoning levels are not a capability axis: they come
+ * from the Agent's model catalog and are passed through exactly as the backend reports them.
+ */
+export function restrictNativeControlCapabilities(
+  capabilities: NativeControlCapabilities | undefined,
+): NativeControlCapabilities | undefined {
+  if (!capabilities || capabilities.provider !== 'qoder') return capabilities;
+  const option = qoderPermissionOption();
+  return {
+    ...capabilities,
+    default_controls: option.controls,
+    default_permission_id:
+      capabilities.default_permission_id === option.id ? option.id : null,
+    permissions: [option],
+    claude_modes: undefined,
+    codex_modes: undefined,
+    functions: {
+      // No plan mode and no compact slash command exist on the Qoder ACP surface.
+      plan: { supported: false, implementation: 'native' },
+      compact: { supported: false, implementation: 'native' },
+      goal: capabilities.functions.goal,
+    },
+  };
+}
 
 function claudeModeFields(controls: NativeControls | undefined): Pick<NativeControls, 'fast_mode' | 'ultracode' | 'output_style' | 'advisor_model'> {
   if (!controls || (controls.provider && controls.provider !== 'claude')) return {};
@@ -114,6 +164,12 @@ export function nativePermissionPatch(option:NativePermissionOption, previous:{
   work_mode?:'default'|'plan';
   authorization?:{permission_mode?:NativePermissionOption['legacy_mode'];full_access_confirmed?:boolean};
 }={}) {
+  // Qoder has no plan mode and no mode beyond `default`; an unsupported selection degrades
+  // to `default` instead of sending a mode the CLI would apply without asking Crossnode.
+  if(option.controls.provider==='qoder')return {
+    native_controls:qoderPermissionOption().controls,work_mode:'default' as const,
+    authorization:{permission_mode:'ask' as const,full_access_confirmed:false},
+  };
   if(option.controls.provider==='codex'&&option.controls.codex_permissions)return {
     native_controls:{...option.controls,...codexModeFields(previous.native_controls)} as NativeControls,work_mode:previous.work_mode??'default' as const,
     authorization:{} as {permission_mode?:NativePermissionOption['legacy_mode'];full_access_confirmed?:boolean},

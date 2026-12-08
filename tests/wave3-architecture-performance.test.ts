@@ -358,7 +358,7 @@ test('Wave 3B: ConnectionManager exposes connection_generation and attempt_id an
 
 test('Wave 3C: provider capability snapshot is immutable, complete, and surfaced in previewAgentProfile & system capabilities', (t) => {
   const all = allProviderCapabilities();
-  assert.deepEqual(Object.keys(all).sort(), ['antigravity', 'claude', 'codex', 'dsh']);
+  assert.deepEqual(Object.keys(all).sort(), ['antigravity', 'claude', 'codex', 'dsh', 'qoder']);
   assert.equal(Object.isFrozen(all), true);
   assert.equal(Object.isFrozen(all.claude), true);
   assert.equal(providerCapabilities('claude').idle_retirement, true);
@@ -367,6 +367,24 @@ test('Wave 3C: provider capability snapshot is immutable, complete, and surfaced
   assert.equal(providerCapabilities('antigravity').idle_retirement, true);
   assert.equal(providerCapabilities('dsh').native_web_search, 'unsupported');
   assert.equal(providerCapabilities('dsh').requires_exclusive_home, true);
+  // Qoder is local-only and deliberately claims nothing unverified.
+  assert.equal(providerCapabilities('qoder').idle_retirement, false);
+  assert.equal(providerCapabilities('qoder').native_web_search, 'unsupported');
+  assert.equal(providerCapabilities('qoder').account_probe_source, null);
+  assert.equal(providerCapabilities('qoder').remote_executable_field, null);
+  assert.equal(providerCapabilities('qoder').native_fork, true);
+  assert.equal(providerCapabilities('qoder').native_fork_scope, 'head_only');
+  assert.equal(providerCapabilities('qoder').native_interjection, true);
+  assert.equal(providerCapabilities('qoder').native_compact, false);
+  assert.equal(providerCapabilities('qoder').native_goal, false);
+  assert.equal(providerCapabilities('qoder').max_turns_enforced, false);
+  assert.equal(providerCapabilities('qoder').requires_exclusive_home, false);
+  assert.deepEqual(providerCapabilities('qoder').dsh_restrictions, []);
+  assert.equal(providerCapabilities('qoder').subagents.status, 'pending_runtime_verification');
+  assert.equal(providerSupportsPlatform('qoder', 'windows'), true);
+  assert.equal(providerSupportsPlatform('qoder', 'win32'), true);
+  assert.equal(providerSupportsPlatform('qoder', 'linux'), false);
+  assert.equal(providerSupportsPlatform('qoder', 'darwin'), false);
   assert.equal(providerSupportsPlatform('antigravity', 'linux'), true);
   assert.equal(providerSupportsPlatform('antigravity', 'darwin'), true);
   assert.equal(providerSupportsPlatform('antigravity', 'windows'), true);

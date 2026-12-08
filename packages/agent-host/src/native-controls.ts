@@ -37,7 +37,7 @@ const claudeWorkflowSlashCommands: NativeSlashCommandCapability[] = [
 ];
 
 export const nativeControlsSchema = z.object({
-  provider: z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok']).optional(),
+  provider: z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder']).optional(),
   permission_mode: z.string().min(1).max(80).optional(),
   approval_policy: z.string().min(1).max(80).optional(),
   sandbox_mode: z.string().min(1).max(80).optional(),
@@ -63,15 +63,19 @@ export const nativeControlsSchema = z.object({
     ctx.addIssue({code:'custom',path:['codex_permissions'],message:'Choose a Codex permission profile or legacy sandbox settings, not both.'});
 });
 export type NativeControls = z.infer<typeof nativeControlsSchema>;
-export type NativeProvider = 'claude' | 'codex' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok';
+export type NativeProvider = 'claude' | 'codex' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder';
 export type NativeApprovalHandler = (request: {request_id:string;tool_name:string;input:unknown;requires_user_interaction?:boolean;source?:NativeAgentSource}, signal?:AbortSignal) => Promise<{behavior:'allow';updatedInput?:unknown}|{behavior:'deny';message:string}>;
 
 const ANTIGRAVITY_PERMISSION_MODES = ['read_only', 'default', 'plan', 'full_access'] as const;
 export const MINIMAX_PERMISSION_MODES = ['read_only', 'default', 'plan', 'auto', 'full_access'] as const;
 export const ZCODE_PERMISSION_MODES = ['read_only', 'default', 'plan', 'auto', 'full_access'] as const;
 export const GROK_PERMISSION_MODES = ['read_only', 'default', 'plan', 'auto', 'full_access'] as const;
+/** Qoder ACP advertises default | acceptEdits | auto | dontAsk | yolo; only `default` still asks Crossnode. */
+const QODER_PERMISSION_MODE = 'default';
 
 export function defaultNativeControls(provider: NativeProvider, mode: PermissionMode = 'ask'): NativeControls {
+  // Fail closed: the legacy Crossnode scope never widens a Qoder native mode.
+  if (provider === 'qoder') return {provider, permission_mode: QODER_PERMISSION_MODE};
   if (provider === 'antigravity') return {
     provider,
     permission_mode: mode === 'read_only' ? 'read_only' : mode === 'full_access' ? 'full_access' : 'default',
@@ -122,6 +126,13 @@ export function resolveNativeControls(provider: NativeProvider, value: NativeCon
       fail('NATIVE_PERMISSION_UNAVAILABLE', 'Unsupported Grok permission configuration.');
     return {...controls,provider};
   }
+  if (provider === 'qoder') {
+    // The other four Qoder ACP modes answer permission requests inside the CLI, which
+    // would bypass the Crossnode MCP bridge allow-list; reject them instead of applying.
+    if (controls.sandbox_mode || controls.approval_policy || controls.permission_mode !== QODER_PERMISSION_MODE)
+      fail('NATIVE_PERMISSION_UNAVAILABLE', 'Qoder ACP supports Crossnode-managed default permissions only; native auto-approval and sandbox modes have not been validated.');
+    return {...controls,provider};
+  }
   if (provider === 'claude') {
     if (controls.permission_mode === 'crossnode_read_only')
       fail('NATIVE_PERMISSION_SELECTION_REQUIRED', 'Choose a native Claude permission mode. Read only is not a Claude permission mode.');
@@ -146,6 +157,9 @@ export function resolveNativeControls(provider: NativeProvider, value: NativeCon
 
 export function nativeBridgePermission(controls: NativeControls, retainedMode:PermissionMode='ask'): PermissionMode {
   if(controls.provider==='codex'&&controls.codex_permissions)return retainedMode;
+  // Qoder's single `default` mode asks Crossnode for every tool call, so the native
+  // selection neither narrows nor widens the Crossnode grant the user already chose.
+  if (controls.provider === 'qoder') return retainedMode;
   if (controls.provider === 'antigravity') {
     switch (controls.permission_mode) {
       case 'read_only': case 'plan': return 'read_only';
@@ -305,6 +319,31 @@ export function agentControlCapabilities(
         plan: { supported: true, implementation: 'native' as const },
         goal: { supported: true, implementation: 'crossnode' as const, max_input_chars: 20000 },
         compact: { supported: true, implementation: 'native' as const },
+      },
+    };
+  }
+  if (provider === 'qoder') {
+    // Satisfies the workbench `NativeControlCapabilities` contract: permissions plus
+    // functions.plan/goal/compact. Qoder ACP exposes no plan mode, no compact command
+    // and no effort/thinking configuration option, so none of them are advertised and
+    // only the one mode that still asks Crossnode is offered.
+    const permissions = [
+      entry('default','Default',{provider,permission_mode:QODER_PERMISSION_MODE},'Ask before every action; Crossnode handles execution requests'),
+    ];
+    const preset = chosen(permissions);
+    return {
+      provider,
+      default_controls: preset?.controls ?? defaultNativeControls(provider),
+      default_permission_id: preset?.id ?? null as string | null,
+      permissions,
+      availability:'validated_when_applied',
+      claude_modes: undefined as { fast_mode: { supported: boolean }; output_styles: string[]; advisor_models: string[] } | undefined,
+      codex_modes: undefined as { fast_mode: { supported: boolean } } | undefined,
+      slash_commands: undefined as NativeSlashCommandCapability[] | undefined,
+      functions:{
+        plan:{supported:false,implementation:'native' as const},
+        goal:{supported:true,implementation:'crossnode' as const,max_input_chars:20000},
+        compact:{supported:false,implementation:'native' as const,accepts_instructions:false},
       },
     };
   }

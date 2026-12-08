@@ -285,7 +285,11 @@ function toProfile(d: Draft): Params<"agent_profiles.create"> {
           } : d.provider === 'grok' ? {
             kind: 'grok' as const,
             ...(d.grok_home.trim() ? { grok_home: d.grok_home.trim() } : {}),
-          } : {
+          }
+          // Qoder has no native configuration reference; never send a foreign kind.
+          : d.provider === 'qoder'
+            ? undefined
+            : {
             kind: "dsh" as const,
             ...(d.dsh_native_home
               ? { home: d.dsh_native_home, profile: d.dsh_native_profile.trim() || "web" }
@@ -305,13 +309,15 @@ function toProfile(d: Draft): Params<"agent_profiles.create"> {
     ...(d.provider === "dsh" && d.model_provider
       ? { model_provider: d.model_provider }
       : {}),
+    // Reasoning levels are whatever the Agent's model catalog advertises, Qoder included.
     ...(d.reasoning_effort.trim()
       ? { reasoning_effort: d.reasoning_effort.trim() }
       : {}),
-    ...(d.subagent_policy
+    ...(d.subagent_policy && d.provider !== 'qoder'
       ? { subagent_policy: d.subagent_policy }
       : {}),
-    web_search: d.web_search,
+    // Qoder exposes no native web-search surface.
+    web_search: d.provider === 'qoder' ? 'disabled' : d.web_search,
     ...(d.provider === "claude" && d.max_turns
       ? { max_turns: Number(d.max_turns) }
       : {}),
@@ -390,7 +396,7 @@ function AdvancedProfileEditor({
     ...base,
     provider,
     web_search:
-      provider === "dsh" || provider === 'minimax' || provider === 'zcode'
+      provider === "dsh" || provider === 'minimax' || provider === 'zcode' || provider === 'qoder'
         ? "disabled"
         : (provider === "claude" || provider === 'antigravity' || provider === 'grok') && base.web_search === "cached"
           ? "disabled"
@@ -599,7 +605,7 @@ function AdvancedProfileEditor({
           <Select
             className="select"
             value={draft.web_search}
-            disabled={draft.provider === "dsh" || draft.provider === 'minimax' || draft.provider === 'zcode'}
+            disabled={draft.provider === "dsh" || draft.provider === 'minimax' || draft.provider === 'zcode' || draft.provider === 'qoder'}
             onChange={(e) => set("web_search", e.target.value as WebSearch)}
           >
             <option value="disabled">{agentT("关闭", "Off")}</option>
@@ -656,14 +662,17 @@ function AdvancedProfileEditor({
       </Field>
 
       <div className="stack tight">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={draft.native}
-            onChange={(e) => set("native", e.target.checked)}
-          />{agentT("引用一份原生配置（", "Reference a native configuration (")}{providerLabel[draft.provider]}）
-        </label>
-        {draft.native ? (
+        {/* Qoder has no native configuration reference kind, so the toggle is not offered. */}
+        {draft.provider !== "qoder" ? (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={draft.native}
+              onChange={(e) => set("native", e.target.checked)}
+            />{agentT("引用一份原生配置（", "Reference a native configuration (")}{providerLabel[draft.provider]}）
+          </label>
+        ) : null}
+        {draft.native && draft.provider !== "qoder" ? (
           <div className="form-grid">
             {draft.provider === "codex" ? (
               <>

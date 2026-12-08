@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { id } from '../../contracts/src/index.ts';
 import { modelIdentifierSchema } from '../../contracts/src/model-identifier.ts';
 
-export const agentProviderSchema = z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok']);
+export const agentProviderSchema = z.enum(['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder']);
 export type AgentProvider = z.infer<typeof agentProviderSchema>;
 export const subagentPolicySchema = z.enum(['off', 'balanced', 'aggressive']);
 export type SubagentPolicy = z.infer<typeof subagentPolicySchema>;

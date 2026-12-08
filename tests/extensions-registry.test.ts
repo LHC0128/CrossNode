@@ -59,7 +59,7 @@ function seeded(t: TestContext) {
 
 test('extension schemas distinguish skill resources from trusted MCP execution references', () => {
   const parsed = skillDefinitionSchema.parse(skill);
-  assert.deepEqual(parsed.metadata.providers, ['claude', 'codex', 'dsh', 'antigravity']);
+  assert.deepEqual(parsed.metadata.providers, ['claude', 'codex', 'dsh', 'antigravity', 'qoder']);
   assert.deepEqual(parsed.metadata.required_mcp_ids, []);
   assert.equal(parsed.enabled, true);
   assert.equal(mcpDefinitionSchema.parse(mcp).approval, 'never');

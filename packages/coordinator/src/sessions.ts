@@ -34,6 +34,7 @@ import { normalizeAntigravityEvent } from '../../agent-host/src/antigravity-even
 import { normalizeMinimaxEvent } from '../../agent-host/src/minimax-events.ts';
 import { normalizeZcodeEvent } from '../../agent-host/src/zcode-events.ts';
 import { normalizeGrokEvent } from '../../agent-host/src/grok-events.ts';
+import { normalizeQoderEvent } from '../../agent-host/src/qoder-events.ts';
 import { nativeTitleEvent } from '../../agent-host/src/native-title.ts';
 import {readAntigravityPromptAnchor,readClaudePromptAnchor,readCodexPromptAnchor,readMinimaxPromptAnchor,readZcodePromptAnchor,readGrokPromptAnchor,retainedRuntimeContext,runtimeContextReceiptSchema} from '../../agent-host/src/runtime-context-receipt.ts';
 import { normalizeCodexEvent } from '../../agent-host/src/codex.ts';
@@ -1131,7 +1132,7 @@ export class Sessions {
         if(context&&record.expected_prompt_sha256&&context.prompt_sha256!==record.expected_prompt_sha256)
           fail('NATIVE_SESSION_MISMATCH','The native context anchor belongs to another input.');
         const event=context?{kind:'session.context_confirmed',native_session_id:context.native_session_id}:
-          row.provider==='codex'?this.codexSessionEvent(JSON.parse(String(row.request_json)),native):row.provider==='dsh'?normalizeDshEvent(native):row.provider==='antigravity'?normalizeAntigravityEvent(native):row.provider==='minimax'?normalizeMinimaxEvent(native):row.provider==='zcode'?normalizeZcodeEvent(native):row.provider==='grok'?normalizeGrokEvent(native):this.normalizeOwnedClaudeEvent(record.session_id,native);
+          row.provider==='codex'?this.codexSessionEvent(JSON.parse(String(row.request_json)),native):row.provider==='dsh'?normalizeDshEvent(native):row.provider==='antigravity'?normalizeAntigravityEvent(native):row.provider==='minimax'?normalizeMinimaxEvent(native):row.provider==='zcode'?normalizeZcodeEvent(native):row.provider==='grok'?normalizeGrokEvent(native):row.provider==='qoder'?normalizeQoderEvent(native):this.normalizeOwnedClaudeEvent(record.session_id,native);
         if(event.kind!=='title'&&'native_session_id'in event&&event.native_session_id){
           if((record.native_session_id&&record.native_session_id!==event.native_session_id)||
              (row.native_session_id&&row.native_session_id!==event.native_session_id))fail('NATIVE_SESSION_MISMATCH','Durable runtime returned another native context.');
@@ -1697,7 +1698,7 @@ export class Sessions {
    * this does not establish that compaction or any model work completed.
    */
   private interruptedCompactParent(row: Record<string, unknown>) {
-    if (row.native_session_id || !['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok'].includes(String(row.provider))) return null;
+    if (row.native_session_id || !['claude', 'codex', 'dsh', 'antigravity', 'minimax', 'zcode', 'grok', 'qoder'].includes(String(row.provider))) return null;
     try {
       const request = JSON.parse(String(row.request_json));
       if (request.control !== 'compact' || typeof request.resume_from !== 'string' || request.fork_from)
@@ -2028,7 +2029,7 @@ export class Sessions {
     }
   }
   private assertHeadOnlyAtNativeHead(source: ReturnType<Sessions['get']>) {
-    const label = source.provider === 'grok' ? 'Grok' : 'Antigravity';
+    const label = source.provider === 'grok' ? 'Grok' : source.provider === 'qoder' ? 'Qoder' : 'Antigravity';
     const sourceRow = this.db
       .prepare('SELECT rowid FROM agent_sessions WHERE id=?')
       .get(source.id);
@@ -2093,15 +2094,15 @@ export class Sessions {
       fail('NATIVE_FORK_UNSUPPORTED', 'MiniMax 暂不支持原生会话分支。');
     if (source.provider === 'zcode')
       fail('NATIVE_FORK_UNSUPPORTED', 'ZCode 暂不支持原生会话分支。');
-    if ((source.provider === 'antigravity' || source.provider === 'grok') && boundary !== 'after')
+    if ((source.provider === 'antigravity' || source.provider === 'grok' || source.provider === 'qoder') && boundary !== 'after')
       fail(
         'CONVERSATION_FORK_UNAVAILABLE',
-        `${source.provider === 'grok' ? 'Grok' : 'Antigravity'} 暂不支持回退或截断历史轮次，无法撤回后续已发送的对话；原会话上下文已保留。`,
+        `${source.provider === 'grok' ? 'Grok' : source.provider === 'qoder' ? 'Qoder' : 'Antigravity'} 暂不支持回退或截断历史轮次，无法撤回后续已发送的对话；原会话上下文已保留。`,
       );
     if (!source.native_session_id || !['succeeded', 'failed', 'cancelled'].includes(source.status))
       fail('CONVERSATION_FORK_UNAVAILABLE', '原会话缺少可确认的原生上下文，无法从这里重新发送。');
     if (this.live.has(sessionId)) fail('BUSY', '原消息仍在执行或清理，请稍后重试。');
-    if (source.provider === 'antigravity' || source.provider === 'grok') this.assertHeadOnlyAtNativeHead(source);
+    if (source.provider === 'antigravity' || source.provider === 'grok' || source.provider === 'qoder') this.assertHeadOnlyAtNativeHead(source);
     const row = this.db
       .prepare('SELECT request_json, runtime_directory FROM agent_sessions WHERE id=?')
       .get(sessionId);
@@ -2128,7 +2129,7 @@ export class Sessions {
     const anchor = sessionForkAnchor(
       this.db,
       sessionId,
-      source.provider as 'codex' | 'claude' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok',
+      source.provider as 'codex' | 'claude' | 'dsh' | 'antigravity' | 'minimax' | 'zcode' | 'grok' | 'qoder',
       source.native_session_id,
       prompt,
       boundary,
@@ -3161,9 +3162,11 @@ export class Sessions {
                     ? normalizeZcodeEvent(native)
                     : args.provider === 'grok'
                       ? normalizeGrokEvent(native)
-                      : this.normalizeOwnedClaudeEvent(args.id,native);
+                      : args.provider === 'qoder'
+                        ? normalizeQoderEvent(native)
+                        : this.normalizeOwnedClaudeEvent(args.id,native);
         if (event.kind !== 'title' && 'native_session_id' in event && event.native_session_id) {
-          if(args.provider==='claude' || args.provider==='codex' || args.provider==='antigravity' || args.provider==='minimax' || args.provider==='zcode' || args.provider==='grok') {
+          if(args.provider==='claude' || args.provider==='codex' || args.provider==='antigravity' || args.provider==='minimax' || args.provider==='zcode' || args.provider==='grok' || args.provider==='qoder') {
             const saved=this.db.prepare('SELECT native_session_id FROM agent_sessions WHERE id=?').get(args.id)?.native_session_id;
             const prior = args.resume_from
               ? this.db.prepare('SELECT native_session_id FROM agent_sessions WHERE id=?').get(args.resume_from)?.native_session_id
@@ -3189,7 +3192,7 @@ export class Sessions {
           state.responseEnded = true;
           const terminal = event as { status?: unknown; error?: { code?: unknown; message?: unknown; usage_limit?: unknown } };
           const nativeError = terminal.error?.code;
-          if (((args.provider==='claude'||args.provider==='antigravity'||args.provider==='minimax'||args.provider==='zcode'||args.provider==='grok')&&terminal.status==='failed'||args.provider==='codex'&&['failed','cancelled'].includes(String(terminal.status))) && !commandError &&
+          if (((args.provider==='claude'||args.provider==='antigravity'||args.provider==='minimax'||args.provider==='zcode'||args.provider==='grok'||args.provider==='qoder')&&terminal.status==='failed'||args.provider==='codex'&&['failed','cancelled'].includes(String(terminal.status))) && !commandError &&
               typeof nativeError === 'string' && typeof terminal.error?.message === 'string')
             commandError = {
               code: nativeError,
@@ -3463,6 +3466,7 @@ export class Sessions {
         args.provider !== 'minimax' &&
         args.provider !== 'zcode' &&
         args.provider !== 'grok' &&
+        args.provider !== 'qoder' &&
         Boolean(args.native_controls) &&
         args.native_controls?.permission_mode !== 'crossnode_read_only';
       const permissionContext = turnPermissionContext(turnGrant, {
@@ -3509,7 +3513,7 @@ export class Sessions {
               swarm_role: turnGrant.swarm?.role ?? 'none',
             })
           : '';
-      if (agentProfile && (conversationId || args.native_controls || args.provider === 'antigravity' || args.provider === 'minimax' || args.provider === 'zcode' || args.provider === 'grok')) {
+      if (agentProfile && (conversationId || args.native_controls || args.provider === 'antigravity' || args.provider === 'minimax' || args.provider === 'zcode' || args.provider === 'grok' || args.provider === 'qoder')) {
         // Native team jobs need the same owned control channel as ordinary chats.
         // A job-only runtime is closed after this run; it never becomes another conversation.
         const runtimeKey = conversationId ?? 'native-session-' + args.id;

@@ -204,7 +204,14 @@ import grok_milestone_b_74_poster from './assets/grok/session/milestone-b-74.web
 import grok_milestone_b_148 from './assets/grok/session/milestone-b-148.mp4';
 import grok_milestone_b_148_poster from './assets/grok/session/milestone-b-148.webp';
 
-/** Prepared session compositions: every built-in character uses 148px preframed variants (upper 3/5 on standing clips, full composition on scenes). */
+/**
+ * Prepared session compositions: every built-in character uses 148px preframed variants (upper 3/5 on standing clips, full composition on scenes).
+ *
+ * The maps are keyed by the full-size clip a built-in character plays, so a provider without a
+ * pack (`qoder`) simply has no entry and never reaches this file: ui-avatar.tsx renders the
+ * neutral inline default character for it. `selectSessionAvatarSource` returns undefined for an
+ * unknown source and its callers fall back to the pack poster.
+ */
 export interface SessionAvatarSource { src: string; poster: string; width: number }
 export const sessionAvatarSources: Readonly<Record<string, readonly SessionAvatarSource[]>> = {
   [claude_idle]: [{ src: claude_idle_148, poster: claude_idle_148_poster, width: 148 }],

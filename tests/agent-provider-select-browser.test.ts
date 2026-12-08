@@ -92,6 +92,11 @@ test('Agent provider picker searches aliases, supports keyboard and IME, and doe
   assert.equal(await trigger.isDisabled(), true);
   await page.getByRole('checkbox').uncheck();
   assert.equal(await trigger.isEnabled(), true);
+  // Qoder CLI is reachable through its executable name and its Chinese alias.
+  await trigger.click(); await search.fill('qoderclicn'); await search.press('Enter');
+  assert.equal(await page.getByTestId('value').innerText(), 'qoder');
+  await trigger.click(); await search.fill('通义'); await search.press('Enter');
+  assert.equal(await page.getByTestId('value').innerText(), 'qoder');
   assert.deepEqual(errors, []);
 });
 
