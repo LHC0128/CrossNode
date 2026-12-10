@@ -593,7 +593,8 @@
             "antigravity",
             "minimax",
             "zcode",
-            "grok"
+            "grok",
+            "qoder"
           ]
         },
         "model": {
@@ -2556,7 +2557,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -3128,7 +3130,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -3784,7 +3787,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -4353,7 +4357,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -4774,7 +4779,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -5252,7 +5258,8 @@
                       "antigravity",
                       "minimax",
                       "zcode",
-                      "grok"
+                      "grok",
+                      "qoder"
                     ]
                   },
                   "permission_mode": {
@@ -5836,7 +5843,8 @@
                   "dsh",
                   "minimax",
                   "zcode",
-                  "grok"
+                  "grok",
+                  "qoder"
                 ]
               },
               "node_id": {
@@ -5973,7 +5981,8 @@
                   "dsh",
                   "minimax",
                   "zcode",
-                  "grok"
+                  "grok",
+                  "qoder"
                 ]
               },
               "node_id": {
@@ -7618,7 +7627,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 }
               },
@@ -7652,7 +7662,7 @@
           ]
         },
         "providers": {
-          "maxItems": 7,
+          "maxItems": 8,
           "type": "array",
           "items": {
             "type": "string",
@@ -7663,7 +7673,8 @@
               "antigravity",
               "minimax",
               "zcode",
-              "grok"
+              "grok",
+              "qoder"
             ]
           }
         }
@@ -7767,10 +7778,11 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ],
                   "minItems": 1,
-                  "maxItems": 7,
+                  "maxItems": 8,
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -7781,7 +7793,8 @@
                       "antigravity",
                       "minimax",
                       "zcode",
-                      "grok"
+                      "grok",
+                      "qoder"
                     ]
                   }
                 },
@@ -8087,10 +8100,11 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ],
                       "minItems": 1,
-                      "maxItems": 7,
+                      "maxItems": 8,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -8101,7 +8115,8 @@
                           "antigravity",
                           "minimax",
                           "zcode",
-                          "grok"
+                          "grok",
+                          "qoder"
                         ]
                       }
                     },
@@ -8388,7 +8403,8 @@
             "antigravity",
             "minimax",
             "zcode",
-            "grok"
+            "grok",
+            "qoder"
           ]
         },
         "extension_ids": {
@@ -8482,7 +8498,7 @@
             },
             "providers": {
               "default": [],
-              "maxItems": 7,
+              "maxItems": 8,
               "type": "array",
               "items": {
                 "type": "string",
@@ -8493,7 +8509,8 @@
                   "antigravity",
                   "minimax",
                   "zcode",
-                  "grok"
+                  "grok",
+                  "qoder"
                 ]
               }
             }
@@ -8642,7 +8659,7 @@
             },
             "providers": {
               "default": [],
-              "maxItems": 7,
+              "maxItems": 8,
               "type": "array",
               "items": {
                 "type": "string",
@@ -8653,7 +8670,8 @@
                   "antigravity",
                   "minimax",
                   "zcode",
-                  "grok"
+                  "grok",
+                  "qoder"
                 ]
               }
             },
@@ -8681,7 +8699,7 @@
           "pattern": "^[a-zA-Z0-9_-]{1,100}$"
         },
         "providers": {
-          "maxItems": 7,
+          "maxItems": 8,
           "type": "array",
           "items": {
             "type": "string",
@@ -8692,7 +8710,8 @@
               "antigravity",
               "minimax",
               "zcode",
-              "grok"
+              "grok",
+              "qoder"
             ]
           }
         }
@@ -8876,7 +8895,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 }
               },
@@ -9053,7 +9073,8 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ]
                     }
                   },
@@ -9510,6 +9531,7 @@
                     "minimax",
                     "zcode",
                     "grok",
+                    "qoder",
                     "default"
                   ]
                 },
@@ -10032,7 +10054,8 @@
             "antigravity",
             "minimax",
             "zcode",
-            "grok"
+            "grok",
+            "qoder"
           ]
         },
         "executable": {
@@ -10352,7 +10375,7 @@
       "properties": {
         "providers": {
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 8,
           "type": "array",
           "items": {
             "type": "string",
@@ -10363,7 +10386,8 @@
               "antigravity",
               "minimax",
               "zcode",
-              "grok"
+              "grok",
+              "qoder"
             ]
           }
         },
@@ -10399,7 +10423,7 @@
       "properties": {
         "providers": {
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 8,
           "type": "array",
           "items": {
             "type": "string",
@@ -10410,7 +10434,8 @@
               "antigravity",
               "minimax",
               "zcode",
-              "grok"
+              "grok",
+              "qoder"
             ]
           }
         },
@@ -10498,7 +10523,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -10837,7 +10863,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -11166,7 +11193,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -11500,7 +11528,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -11862,7 +11891,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -12226,7 +12256,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -12694,7 +12725,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "executable": {
@@ -15471,7 +15503,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -15575,7 +15608,8 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ]
                     },
                     "permission_mode": {
@@ -15688,7 +15722,8 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ]
                     },
                     "permission_mode": {
@@ -16090,7 +16125,8 @@
                 "antigravity",
                 "minimax",
                 "zcode",
-                "grok"
+                "grok",
+                "qoder"
               ]
             },
             "prompt": {
@@ -16120,7 +16156,8 @@
                     "antigravity",
                     "minimax",
                     "zcode",
-                    "grok"
+                    "grok",
+                    "qoder"
                   ]
                 },
                 "permission_mode": {
@@ -16224,7 +16261,8 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ]
                     },
                     "permission_mode": {
@@ -16337,7 +16375,8 @@
                         "antigravity",
                         "minimax",
                         "zcode",
-                        "grok"
+                        "grok",
+                        "qoder"
                       ]
                     },
                     "permission_mode": {
