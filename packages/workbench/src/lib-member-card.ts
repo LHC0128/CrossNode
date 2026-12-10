@@ -4,6 +4,7 @@ import codexCardArt from './assets/codex/collectible-card.webp';
 import deepseekCardArt from './assets/deepseek/collectible-card.webp';
 import minimaxCardArt from './assets/minimax/collectible-card.webp';
 import grokCardArt from './assets/grok/collectible-card.svg';
+import qoderCardArt from './assets/qoder/collectible-card.webp';
 import { t } from './lib-i18n.ts';
 import type { Profile, Project } from './lib-types.ts';
 
@@ -103,17 +104,17 @@ const CARD_ART: Partial<Record<Profile['provider'], MemberCardArt>> = {
         ),
     },
   } as Partial<Record<string, MemberCardArt>>),
-  // Qoder has no artwork of its own: its card is printed on a blank plate rather than
-  // borrowing another member's illustration. The art slot stays open for a later pack.
+  // Qoder prints its own illustration: the rubber duck floating on dark water.
   qoder: {
     theme: 'qoder',
+    src: qoderCardArt,
     title: 'Qoder CLI',
     house: 'Qoder',
     maker: 'by Qoder',
     blurb: () =>
       t(
-        'Qoder CLI 是你在 Crossnode 里的新成员。它暂时沿用内置的默认形象，卡面留白；之后可以在「设置 → 管理 → 角色与动画」里导入素材，为它绑定专属动画。',
-        'Qoder CLI is a new member of your Crossnode crew. It uses the built-in default character for now and its card is printed without artwork; import your own media under Settings → Manage → Characters & animations to give it a custom animation.',
+        'Qoder CLI 是你在 Crossnode 里的新成员，它的专属形象是一只小黄鸭：耐心调试，先把想法说出来再动手敲键盘。',
+        'Qoder CLI is a new member of your Crossnode crew. Its own character is a rubber duck: a patient debugger that thinks out loud before it types.',
       ),
   },
 };

@@ -127,6 +127,16 @@ import grokSquad256 from './assets/grok/squad-card/portrait-256.mp4';
 import grokSquad256Poster from './assets/grok/squad-card/portrait-256.webp';
 import grokSquad512 from './assets/grok/squad-card/portrait-512.mp4';
 import grokSquad512Poster from './assets/grok/squad-card/portrait-512.webp';
+import qoderIdle from './assets/qoder/idle.mp4';
+import qoderWorking from './assets/qoder/working.mp4';
+import qoderWaitingUser from './assets/qoder/waiting-user.mp4';
+import qoderLongIdle from './assets/qoder/long-idle.mp4';
+import qoderMilestoneA from './assets/qoder/milestone-a.mp4';
+import qoderIdlePoster from './assets/qoder/idle-poster.jpg';
+import qoderWorkingPoster from './assets/qoder/working-poster.jpg';
+import qoderWaitingUserPoster from './assets/qoder/waiting-user-poster.jpg';
+import qoderLongIdlePoster from './assets/qoder/long-idle-poster.jpg';
+import qoderMilestoneAPoster from './assets/qoder/milestone-a-poster.jpg';
 
 /**
  * Explicit animation bindings resolve profile, provider and global overrides before the
@@ -155,14 +165,15 @@ const CODEX_REF = 'codex';
 const ANTIGRAVITY_REF = 'antigravity';
 const MINIMAX_REF = 'minimax';
 const GROK_REF = 'grok';
-/** Qoder has no character pack of its own, so it renders the neutral built-in default. */
+/** Qoder's own pack: the rubber duck, one clip per state. */
 const QODER_REF = 'qoder';
 /**
  * Character keys whose built-in pack has no clips at all. They render the neutral default
  * character (an inline SVG, never a broken media element) and must not claim a queued
- * milestone, because there is nothing to play for it.
+ * milestone, because there is nothing to play for it. Every registered CLI type ships a pack
+ * today, so the set is empty; it stays for a future provider without one.
  */
-const NEUTRAL_REFS: ReadonlySet<string> = new Set([QODER_REF]);
+const NEUTRAL_REFS: ReadonlySet<string> = new Set();
 
 const CharacterProviders = createContext<ReadonlyMap<string, string>>(new Map());
 const CharacterAnimations = createContext<AnimationCatalogue | null>(null);
@@ -273,6 +284,14 @@ const grokClips = agentLabels([
   { id: 'milestone_level_up', label: '庆祝 1', usage: '验收通过、正面评价 · 随机 50% · 播放一次', src: grokMilestoneA, poster: grokMilestoneAPoster },
   { id: 'milestone_level_up_b', label: '庆祝 2', usage: '验收通过、正面评价 · 随机 50% · 播放一次', src: grokMilestoneB, poster: grokMilestoneBPoster },
 ]);
+const qoderClips = agentLabels([
+  { id: 'non_session', label: '日常头像', usage: '列表、消息与档案 · 日常待机', src: qoderIdle, poster: qoderIdlePoster },
+  { id: 'idle', label: '日常待机', usage: '待机、连接中', src: qoderIdle, poster: qoderIdlePoster },
+  { id: 'working', label: '敲电脑', usage: '工作、等待协作', src: qoderWorking, poster: qoderWorkingPoster },
+  { id: 'waiting_user', label: '等待用户回答', usage: '等待回答问题或核对权限', src: qoderWaitingUser, poster: qoderWaitingUserPoster },
+  { id: 'long_idle', label: '盖被睡觉', usage: '长时间未有新活动', src: qoderLongIdle, poster: qoderLongIdlePoster },
+  { id: 'milestone_level_up', label: '庆祝', usage: '验收通过、正面评价 · 播放一次', src: qoderMilestoneA, poster: qoderMilestoneAPoster },
+]);
 interface CharacterVideoPack {
   character: string; idle: string; working: string; milestone: string;
   waitingUser?: string; waitingUserPoster?: string; longIdle?: string; longIdlePoster?: string;
@@ -375,6 +394,23 @@ const grokPack: CharacterVideoPack = {
   ...grokWaitingClips[0],
   ...grokCelebrations[0],
 };
+// Qoder's duck has a single clip per state, so its pack never needs to pick a variant.
+const qoderPack: CharacterVideoPack = {
+  character: 'qoder',
+  idle: qoderIdle,
+  idlePoster: qoderIdlePoster,
+  working: qoderWorking,
+  workingPoster: qoderWorkingPoster,
+  waitingUser: qoderWaitingUser,
+  waitingUserPoster: qoderWaitingUserPoster,
+  longIdle: qoderLongIdle,
+  longIdlePoster: qoderLongIdlePoster,
+  milestone: qoderMilestoneA,
+  milestonePoster: qoderMilestoneAPoster,
+  // The duck has no separate non-session composition: its idle clip already fills the frame.
+  daily: qoderIdle,
+  dailyPoster: qoderIdlePoster,
+};
 const dailyAvatarPacks = {
   deepseek: { character: 'deepseek', full: { src: nonSessionIdle, poster: statusPoster, width: 444 }, compact: smallAvatarSources.deepseek },
   claude: { character: 'claude', full: { src: claudeDaily, poster: claudeDailyPoster, width: 444 }, compact: smallAvatarSources.claude },
@@ -382,6 +418,7 @@ const dailyAvatarPacks = {
   antigravity: { character: 'antigravity', full: { src: antigravityDailyA, poster: antigravityDailyAPoster, width: 440 }, compact: smallAvatarSources.antigravityA },
   minimax: { character: 'minimax', full: { src: minimaxDaily, poster: minimaxDailyPoster, width: 444 }, compact: smallAvatarSources.minimax },
   grok: { character: 'grok', full: { src: grokDaily, poster: grokDailyPoster, width: 444 }, compact: smallAvatarSources.grok },
+  qoder: { character: 'qoder', full: { src: qoderIdle, poster: qoderIdlePoster, width: 444 }, compact: smallAvatarSources.qoder },
 };
 /** Compact surfaces (`board`) keep only the smallest tier, so tiny stills are never scaled down hard. */
 const smallestDailyPacks = Object.fromEntries(Object.entries(dailyAvatarPacks)
@@ -418,7 +455,7 @@ const grokSquadDailyPack: DailyAvatarPack = {
 };
 export function characterClipsFor(profileId: string, appearance?: Appearance | null, provider?: string) {
   const ref = characterRefFor(profileId, appearance, provider);
-  return ref === DEEPSEEK_REF ? deepseekClips : ref === CLAUDE_REF ? claudeClips : ref === CODEX_REF ? codexClips : ref === ANTIGRAVITY_REF ? antigravityClips : ref === MINIMAX_REF ? minimaxClips : ref === GROK_REF ? grokClips : [];
+  return ref === DEEPSEEK_REF ? deepseekClips : ref === CLAUDE_REF ? claudeClips : ref === CODEX_REF ? codexClips : ref === ANTIGRAVITY_REF ? antigravityClips : ref === MINIMAX_REF ? minimaxClips : ref === GROK_REF ? grokClips : ref === QODER_REF ? qoderClips : [];
 }
 export function characterStateLabel(profileId: string, state: PresenceState, appearance?: Appearance | null, provider?: string) {
   const ref = characterRefFor(profileId, appearance, provider);
@@ -446,6 +483,11 @@ export function characterStateLabel(profileId: string, state: PresenceState, app
     if (state === 'waiting_approval') return agentT("等待用户回答", "Waiting for answer");
     if (state === 'stale') return agentT("盖被睡觉", "Sleeping");
     return state === 'working' || state === 'waiting_dependency' ? agentT("敲键盘", "Typing") : agentT("日常待机", "Idle");
+  }
+  if (ref === QODER_REF) {
+    if (state === 'waiting_approval') return agentT("等待用户回答", "Waiting for answer");
+    if (state === 'stale') return agentT("盖被睡觉", "Sleeping");
+    return state === 'working' || state === 'waiting_dependency' ? agentT("敲电脑", "Typing") : agentT("日常待机", "Idle");
   }
   if (ref !== DEEPSEEK_REF) return agentT("默认小人", "Default character");
   if (state === 'waiting_approval') return agentT("等待用户回答", "Waiting for answer");
@@ -735,15 +777,9 @@ registerCharacter(CLAUDE_REF, (props) => props.animated || props.preview
 registerCharacter(DEEPSEEK_REF, (props) => props.animated || props.preview
   ? <DeepseekVideo {...props} />
   : <DailyAvatar size={props.size} label={props.label} pack={dailyPackFor(props.surface, 'deepseek')} />);
-/**
- * The neutral default character every CLI type without its own pack uses. It is an inline SVG,
- * so it renders in every state without media, and it has no celebration clip to play.
- */
-function NeutralCharacter({ state, size, label, seedId }: Parameters<CharacterRenderer>[0]) {
-  useLocale();
-  return <Pebble seedId={seedId ?? 'default'} state={state} size={size} label={label} />;
-}
-registerCharacter(QODER_REF, (props) => <NeutralCharacter {...props} />);
+registerCharacter(QODER_REF, (props) => props.animated || props.preview
+  ? <ClaudeVideo {...props} pack={qoderPack} />
+  : <DailyAvatar size={props.size} label={props.label} pack={dailyPackFor(props.surface, 'qoder')} />);
 export function registerCharacter(ref: string, renderer: CharacterRenderer) {
   registry.set(ref, renderer);
 }
@@ -760,13 +796,14 @@ function BuiltinAnimationFrame({ provider, slot, size, label, moving, framing = 
   const ref = characterRefForProvider(provider);
   const state = presenceForAnimationSlot(slot);
   const renderer = ref ? registry.get(ref) : undefined;
-  // A neutral key (qoder) has no pack to draw a still from, so it keeps the default character
-  // in both the still and the moving branch instead of borrowing another provider's poster.
+  // A provider without a pack (an unregistered key) has nothing to draw a still from, so it
+  // keeps the default character in both the still and the moving branch instead of borrowing
+  // another provider's poster.
   if (!ref || !renderer || NEUTRAL_REFS.has(ref)) return <Pebble seedId="default" state={state} size={size} label={label} />;
   if (moving) return renderer({ state, actionId: slot === 'milestone' ? 'milestone_level_up' : null, size, label, framing,
     animated: slot !== 'daily', preview: slot !== 'daily', surface, onActionEnd });
   const clip = slot === 'daily' ? 'daily' : slot === 'milestone' ? 'celebration' : state === 'waiting_approval' ? 'waiting_user' : state === 'stale' ? 'long_idle' : state === 'working' || state === 'waiting_dependency' ? 'working' : 'idle';
-  const pack = ref === 'codex' ? codexPack : ref === 'antigravity' ? antigravityPacks[0] : ref === 'deepseek' ? deepseekPack : ref === 'minimax' ? minimaxPack : ref === 'grok' ? grokPack : claudePack;
+  const pack = ref === 'codex' ? codexPack : ref === 'antigravity' ? antigravityPacks[0] : ref === 'deepseek' ? deepseekPack : ref === 'minimax' ? minimaxPack : ref === 'grok' ? grokPack : ref === 'qoder' ? qoderPack : claudePack;
   const poster = clip === 'daily' ? surface === 'squad-card' && ref === 'codex' ? codexSquad512Poster
       : surface === 'squad-card' && ref === 'antigravity' ? antigravitySquadA512Poster
       : surface === 'squad-card' && ref === 'minimax' ? minimaxSquad512Poster
@@ -837,8 +874,8 @@ export function Avatar({
   const recordedState = activityState ?? state;
   const interrupted = interruptsAnimationMilestone(recordedState, activityPhase);
   const bindingPackId = binding?.pack.id ?? null;
-  // Only a registered pack or an imported binding can actually play a milestone clip; a neutral
-  // key (qoder) must leave its queued celebration alone instead of wedging the avatar.
+  // Only a registered pack or an imported binding can actually play a milestone clip; a key
+  // without a pack must leave its queued celebration alone instead of wedging the avatar.
   const canCelebrate = !!renderer && !NEUTRAL_REFS.has(ref!);
   const [celebrating, setCelebrating] = useState(false);
   useEffect(() => {

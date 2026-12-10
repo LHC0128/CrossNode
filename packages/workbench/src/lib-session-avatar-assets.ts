@@ -203,14 +203,42 @@ import grok_milestone_b_74 from './assets/grok/session/milestone-b-74.mp4';
 import grok_milestone_b_74_poster from './assets/grok/session/milestone-b-74.webp';
 import grok_milestone_b_148 from './assets/grok/session/milestone-b-148.mp4';
 import grok_milestone_b_148_poster from './assets/grok/session/milestone-b-148.webp';
+import qoder_idle from './assets/qoder/idle.mp4';
+import qoder_idle_74 from './assets/qoder/session/idle-74.mp4';
+import qoder_idle_74_poster from './assets/qoder/session/idle-74.webp';
+import qoder_idle_148 from './assets/qoder/session/idle-148.mp4';
+import qoder_idle_148_poster from './assets/qoder/session/idle-148.webp';
+import qoder_working from './assets/qoder/working.mp4';
+import qoder_working_74 from './assets/qoder/session/working-74.mp4';
+import qoder_working_74_poster from './assets/qoder/session/working-74.webp';
+import qoder_working_148 from './assets/qoder/session/working-148.mp4';
+import qoder_working_148_poster from './assets/qoder/session/working-148.webp';
+import qoder_waiting_user from './assets/qoder/waiting-user.mp4';
+import qoder_waiting_user_74 from './assets/qoder/session/waiting-user-74.mp4';
+import qoder_waiting_user_74_poster from './assets/qoder/session/waiting-user-74.webp';
+import qoder_waiting_user_148 from './assets/qoder/session/waiting-user-148.mp4';
+import qoder_waiting_user_148_poster from './assets/qoder/session/waiting-user-148.webp';
+import qoder_long_idle from './assets/qoder/long-idle.mp4';
+import qoder_long_idle_74 from './assets/qoder/session/long-idle-74.mp4';
+import qoder_long_idle_74_poster from './assets/qoder/session/long-idle-74.webp';
+import qoder_long_idle_148 from './assets/qoder/session/long-idle-148.mp4';
+import qoder_long_idle_148_poster from './assets/qoder/session/long-idle-148.webp';
+import qoder_milestone_a from './assets/qoder/milestone-a.mp4';
+import qoder_milestone_a_74 from './assets/qoder/session/milestone-a-74.mp4';
+import qoder_milestone_a_74_poster from './assets/qoder/session/milestone-a-74.webp';
+import qoder_milestone_a_148 from './assets/qoder/session/milestone-a-148.mp4';
+import qoder_milestone_a_148_poster from './assets/qoder/session/milestone-a-148.webp';
 
 /**
  * Prepared session compositions: every built-in character uses 148px preframed variants (upper 3/5 on standing clips, full composition on scenes).
  *
  * The maps are keyed by the full-size clip a built-in character plays, so a provider without a
- * pack (`qoder`) simply has no entry and never reaches this file: ui-avatar.tsx renders the
- * neutral inline default character for it. `selectSessionAvatarSource` returns undefined for an
- * unknown source and its callers fall back to the pack poster.
+ * pack simply has no entry and never reaches this file: ui-avatar.tsx renders the neutral inline
+ * default character for it. `selectSessionAvatarSource` returns undefined for an unknown source
+ * and its callers fall back to the pack poster.
+ *
+ * Qoder's duck is drawn to fill its own 64-unit frame, so its tiers keep the full composition
+ * (the standing-clip crop would cut the state badge off).
  */
 export interface SessionAvatarSource { src: string; poster: string; width: number }
 export const sessionAvatarSources: Readonly<Record<string, readonly SessionAvatarSource[]>> = {
@@ -255,6 +283,11 @@ export const sessionAvatarSources: Readonly<Record<string, readonly SessionAvata
   [grok_long_idle]: [{ src: grok_long_idle_148, poster: grok_long_idle_148_poster, width: 148 }],
   [grok_milestone_a]: [{ src: grok_milestone_a_148, poster: grok_milestone_a_148_poster, width: 148 }],
   [grok_milestone_b]: [{ src: grok_milestone_b_148, poster: grok_milestone_b_148_poster, width: 148 }],
+  [qoder_idle]: [{ src: qoder_idle_148, poster: qoder_idle_148_poster, width: 148 }],
+  [qoder_working]: [{ src: qoder_working_148, poster: qoder_working_148_poster, width: 148 }],
+  [qoder_waiting_user]: [{ src: qoder_waiting_user_148, poster: qoder_waiting_user_148_poster, width: 148 }],
+  [qoder_long_idle]: [{ src: qoder_long_idle_148, poster: qoder_long_idle_148_poster, width: 148 }],
+  [qoder_milestone_a]: [{ src: qoder_milestone_a_148, poster: qoder_milestone_a_148_poster, width: 148 }],
 };
 
 /** Half-resolution session compositions for compact animated surfaces (e.g. Swarm board 52px): 74px for every built-in character. */
@@ -300,6 +333,11 @@ export const sessionAvatarHalfSources: Readonly<Record<string, SessionAvatarSour
   [grok_long_idle]: { src: grok_long_idle_74, poster: grok_long_idle_74_poster, width: 74 },
   [grok_milestone_a]: { src: grok_milestone_a_74, poster: grok_milestone_a_74_poster, width: 74 },
   [grok_milestone_b]: { src: grok_milestone_b_74, poster: grok_milestone_b_74_poster, width: 74 },
+  [qoder_idle]: { src: qoder_idle_74, poster: qoder_idle_74_poster, width: 74 },
+  [qoder_working]: { src: qoder_working_74, poster: qoder_working_74_poster, width: 74 },
+  [qoder_waiting_user]: { src: qoder_waiting_user_74, poster: qoder_waiting_user_74_poster, width: 74 },
+  [qoder_long_idle]: { src: qoder_long_idle_74, poster: qoder_long_idle_74_poster, width: 74 },
+  [qoder_milestone_a]: { src: qoder_milestone_a_74, poster: qoder_milestone_a_74_poster, width: 74 },
 };
 
 export function selectSessionAvatarSource(

@@ -23,15 +23,19 @@ import grok80 from './assets/grok/small/portrait-80.mp4';
 import grok80Poster from './assets/grok/small/portrait-80.webp';
 import grok192 from './assets/grok/small/portrait-192.mp4';
 import grok192Poster from './assets/grok/small/portrait-192.webp';
+import qoder80 from './assets/qoder/small/portrait-80.mp4';
+import qoder80Poster from './assets/qoder/small/portrait-80.webp';
+import qoder192 from './assets/qoder/small/portrait-192.mp4';
+import qoder192Poster from './assets/qoder/small/portrait-192.webp';
 
 /**
  * Two-tier compact portraits (80px standard, 192px HiDPI).
  *
- * Keys are character packs, not providers. `qoder` has no pack, so it is deliberately absent:
+ * Keys are character packs, not providers. A provider without its own pack has no entry here:
  * ui-avatar.tsx renders the neutral inline default character for it instead of borrowing
  * another member's portrait.
  */
-export const smallAvatarSources: Record<'codex' | 'claude' | 'deepseek' | 'antigravityA' | 'minimax' | 'grok', readonly PortraitSource[]> = {
+export const smallAvatarSources: Record<'codex' | 'claude' | 'deepseek' | 'antigravityA' | 'minimax' | 'grok' | 'qoder', readonly PortraitSource[]> = {
   codex: [
     { width: 80, src: codex80, poster: codex80Poster },
     { width: 192, src: codex192, poster: codex192Poster },
@@ -55,5 +59,9 @@ export const smallAvatarSources: Record<'codex' | 'claude' | 'deepseek' | 'antig
   grok: [
     { width: 80, src: grok80, poster: grok80Poster },
     { width: 192, src: grok192, poster: grok192Poster },
+  ],
+  qoder: [
+    { width: 80, src: qoder80, poster: qoder80Poster },
+    { width: 192, src: qoder192, poster: qoder192Poster },
   ],
 };
