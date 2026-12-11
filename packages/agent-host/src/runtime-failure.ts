@@ -114,6 +114,25 @@ const zcodeCauses: Record<string, {reason: string; message: string}> = {
   REQUEST_TIMEOUT: {reason:'runtime_timeout',message:'等待 ZCode app-server 响应超时。'},
   RUNTIME_TRANSPORT_LOST: {reason:'runtime_transport_lost',message:'ZCode app-server 进程在完成当前步骤前意外退出或断开连接。'},
 };
+/**
+ * Qoder CLI CN diagnostics. Every entry is a fixed description: the adapter's
+ * own error text can carry the refused slash command, a native tool label or a
+ * JSON-RPC message, so none of it is ever reflected here.
+ */
+const qoderCauses: Record<string, {reason: string; message: string}> = {
+  AUTHENTICATION_REQUIRED: {reason:'native_authentication_required',message:'Qoder CLI 报告该执行用户尚未登录，本轮请求被拒绝。请在该执行用户下登录 Qoder CLI 后重试。'},
+  QODER_VERSION_UNVERIFIED: {reason:'qoder_version_unverified',message:'所选可执行文件没有报告已验证的 Qoder CLI CN 版本，本轮消息未发送。Crossnode 只驱动 1.1.107 及更新版本；请为该成员选择已验证的 Qoder CLI。'},
+  QODER_MODE_DRIFT: {reason:'qoder_mode_drift',message:'Qoder 在本轮中离开了 Crossnode 强制的默认权限模式，本轮已中止，结果无法核实，该运行不会复用。请重新开始会话后再发送消息。'},
+  QODER_SLASH_COMMAND_UNSUPPORTED: {reason:'qoder_slash_command_unsupported',message:'Crossnode 未开放任何 Qoder 斜杠命令，本轮消息未发送。请去掉开头的斜杠命令后重新发送。'},
+  NATIVE_RESUME_UNAVAILABLE: {reason:'native_resume_unavailable',message:'当前 Qoder CLI 未通告原会话加载能力，本轮消息未发送，原会话未被改动。请重新开始会话后继续。'},
+  AGENT_START_FAILED: {reason:'agent_start_failed',message:'Qoder CLI 进程未能启动或运行出错，本轮未完成。请检查该成员登记的 Qoder CLI 路径，以及执行用户能否运行它。'},
+  NATIVE_CANCEL_UNCONFIRMED: {reason:'native_cancel_unconfirmed',message:'Qoder 未在超时内确认取消，本轮可能仍在执行，结果未知；该运行不会复用。请重新开始会话后再发送消息。'},
+  RUNTIME_TERMINATION_UNCONFIRMED: {reason:'runtime_termination_unconfirmed',message:'未能确认 Qoder CLI 进程已退出，本轮结果以已确认的记录为准。请稍后重试关闭该会话，并确认执行节点上没有残留的 Qoder 进程。'},
+  IMAGE_INPUT_UNSUPPORTED: {reason:'image_input_unsupported',message:'当前 Qoder CLI 未通告图片输入能力，带图片的消息未发送。请移除图片附件后重新发送。'},
+  SUBAGENT_UNAVAILABLE: {reason:'subagent_unavailable',message:'Qoder 的 ACP 接口没有子任务控制能力，本次停止子任务的操作未执行。请等待本轮自行结束。'},
+  CONVERSATION_BUSY: {reason:'conversation_busy',message:'Qoder 会话正在处理另一条消息或正在应用配置，本轮消息未发送。请等待当前回合结束后重试。'},
+  RUNTIME_CLOSED: {reason:'runtime_closed',message:'Qoder 运行环境已关闭，本轮未完成。请重新开始会话后重发。'},
+};
 const unavailable = new Set([
   'DSH executable unavailable.', 'Codex executable unavailable.', 'Claude executable unavailable.', 'MiniMax executable unavailable.', 'ZCode executable unavailable.',
 ]);
@@ -162,7 +181,7 @@ export function runtimeFailure(error: unknown, context: {
     ? (classifyGrokRpcError(error) ?? (typeof record.message === 'string' ? classifyGrokText(record.message) : null))
     : null;
   // Native adapters intentionally replace spawn exceptions with these exact fixed strings.
-  const code = typeof record.code === 'string' && (Object.hasOwn(causes, record.code) || (context.provider === 'zcode' && Object.hasOwn(zcodeCauses, record.code)) || (context.provider === 'grok' && Object.hasOwn(grokCauses, record.code))) ? record.code
+  const code = typeof record.code === 'string' && (Object.hasOwn(causes, record.code) || (context.provider === 'zcode' && Object.hasOwn(zcodeCauses, record.code)) || (context.provider === 'grok' && Object.hasOwn(grokCauses, record.code)) || (context.provider === 'qoder' && Object.hasOwn(qoderCauses, record.code))) ? record.code
     : zcodeClassified ?? grokClassified ?? (typeof record.message === 'string' && unavailable.has(record.message) ? 'AGENT_UNAVAILABLE' : undefined);
   const fork = code === 'NATIVE_FORK_UNAVAILABLE' || code === 'NATIVE_FORK_TIMEOUT';
   const forkReason = fork && typeof record.reason === 'string' && Object.hasOwn(forkReasons, record.reason) ? record.reason : undefined;
@@ -176,7 +195,7 @@ export function runtimeFailure(error: unknown, context: {
     ...(fork && typeof record.stage === 'string' && forkStages.has(record.stage) ? {fork_stage: record.stage} : {}),
     ...(context.provider === 'dsh' && (code === 'BUSY' || code === 'DSH_HOME_BUSY')
       && typeof record.reason === 'string' && Object.hasOwn(busyReasons, record.reason)
-      ? busyReasons[record.reason] : forkReason ? {reason: forkReason, message: forkReasons[forkReason]} : context.provider === 'minimax' && code && Object.hasOwn(minimaxCauses, code) ? minimaxCauses[code] : context.provider === 'zcode' && code && Object.hasOwn(zcodeCauses, code) ? zcodeCauses[code] : context.provider === 'grok' && code && Object.hasOwn(grokCauses, code) ? grokCauses[code] : code ? causes[code] : fallback[context.phase]),
+      ? busyReasons[record.reason] : forkReason ? {reason: forkReason, message: forkReasons[forkReason]} : context.provider === 'minimax' && code && Object.hasOwn(minimaxCauses, code) ? minimaxCauses[code] : context.provider === 'zcode' && code && Object.hasOwn(zcodeCauses, code) ? zcodeCauses[code] : context.provider === 'grok' && code && Object.hasOwn(grokCauses, code) ? grokCauses[code] : context.provider === 'qoder' && code && Object.hasOwn(qoderCauses, code) ? qoderCauses[code] : code ? causes[code] : fallback[context.phase]),
     ...dsh,
   };
 }

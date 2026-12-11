@@ -310,3 +310,157 @@ test('ambiguous concurrent output receipts do not repair an arbitrary damaged ca
   assert.equal(steps[0].status, 'failed');
   assert.match(steps[1].detail!, /SCOPE_DENIED/);
 });
+
+/** Raw ACP `session/update` frames exactly as `qoder-runtime.ts` forwards them. */
+function qoderEvents() {
+  const events: StepEvent[] = [];
+  const frame = (update: Record<string, unknown>, replay = false) =>
+    events.push({
+      sequence: events.length + 1,
+      kind: 'native.event',
+      payload: {
+        native: {
+          jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'qoder-native', update },
+          crossnode: { provider: 'qoder', replay },
+        },
+      },
+    });
+  return {
+    events, frame,
+    /** A bridge call Qoder reaches through its own `mcp_call` meta tool. */
+    call(toolCallId: string, tool: string, args: Record<string, unknown> = {}, status = 'pending') {
+      frame({ sessionUpdate: 'tool_call', toolCallId, status, kind: 'other', title: 'mcp_call',
+        rawInput: { toolName: 'mcp__crossnode__' + tool, arguments: args }, _meta: { qoder: { toolName: 'mcp_call' } } });
+    },
+    update(toolCallId: string, value: Record<string, unknown>) {
+      frame({ sessionUpdate: 'tool_call_update', toolCallId, ...value });
+    },
+    receipt(tool: string, input: unknown, result: unknown) {
+      events.push({ sequence: events.length + 1, kind: 'host.tool_result', payload: { tool, input, result } });
+    },
+  };
+}
+
+test('a Qoder tool frame becomes a step through the generic ACP path', () => {
+  const f = qoderEvents();
+  f.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  const [step, extra] = buildSteps('qoder', f.events, false);
+  assert.equal(extra, undefined);
+  assert.equal(step.id, 'acp:["qoder-native","tool-1"]');
+  assert.equal(step.kind, 'read');
+  assert.equal(step.verb, 'Read');
+  assert.equal(step.target, 'a.ts');
+  assert.deepEqual(step.files, ['a.ts']);
+  assert.equal(step.toolName, 'files_read');
+  assert.deepEqual(step.input, { paths: ['a.ts'] });
+  assert.equal(step.status, 'waiting');
+});
+
+test('Qoder status transitions update the step its first frame created', () => {
+  const f = qoderEvents();
+  f.call('tool-1', 'commands_start', { profile_id: 'pwsh', args: ['-Command', 'git status'] });
+  f.update('tool-1', { status: 'in_progress' });
+  const [running] = buildSteps('qoder', f.events, false);
+  assert.equal(running.kind, 'command');
+  assert.equal(running.action, 'command_start');
+  assert.equal(running.target, 'pwsh -Command git status');
+  assert.equal(running.status, 'running');
+  f.update('tool-1', { status: 'completed' });
+  const [done] = buildSteps('qoder', f.events, true);
+  // Partial updates keep the identity and input announced by the first frame.
+  assert.equal(done.id, running.id);
+  assert.equal(done.toolName, 'commands_start');
+  assert.deepEqual(done.input, { profile_id: 'pwsh', args: ['-Command', 'git status'] });
+  assert.equal(done.status, 'ok');
+});
+
+test('a host receipt settles a Qoder step, before or after its native frames', () => {
+  const f = qoderEvents();
+  f.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  f.update('tool-1', { status: 'in_progress' });
+  f.receipt('files_read', { paths: ['a.ts'] }, { data: { status: 'succeeded' } });
+  const [settled] = buildSteps('qoder', f.events, true);
+  assert.equal(settled.status, 'ok');
+  assert.deepEqual(settled.result, { data: { status: 'succeeded' } });
+
+  const early = qoderEvents();
+  early.receipt('files_read', { paths: ['a.ts'] }, { data: { status: 'succeeded' } });
+  early.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  early.update('tool-1', { status: 'in_progress' });
+  const [replayed] = buildSteps('qoder', early.events, true);
+  assert.equal(replayed.status, 'ok');
+  assert.deepEqual(replayed.result, { data: { status: 'succeeded' } });
+});
+
+test('a failed Qoder tool reads as failed with its per-tool failure presentation', () => {
+  const f = qoderEvents();
+  f.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  f.update('tool-1', { status: 'in_progress' });
+  f.receipt('files_read', { paths: ['a.ts'] }, { error: { code: 'SCOPE_DENIED', message: 'Denied' } });
+  const [denied] = buildSteps('qoder', f.events, true);
+  assert.equal(denied.status, 'failed');
+  assert.match(denied.detail!, /SCOPE_DENIED/);
+  assert.equal(denied.failure?.category, 'permission_denied');
+
+  const native = qoderEvents();
+  native.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  native.update('tool-1', { status: 'failed' });
+  const [failed] = buildSteps('qoder', native.events, true);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.result, undefined);
+});
+
+test('replayed Qoder frames neither create nor settle a step', () => {
+  const f = qoderEvents();
+  f.frame({ sessionUpdate: 'tool_call', toolCallId: 'history', status: 'completed', kind: 'other', title: 'mcp_call',
+    rawInput: { toolName: 'mcp__crossnode__files_read', arguments: { paths: ['a.ts'] } } }, true);
+  f.frame({ sessionUpdate: 'tool_call_update', toolCallId: 'history', status: 'failed' }, true);
+  assert.deepEqual(buildSteps('qoder', f.events, true), []);
+
+  const live = qoderEvents();
+  live.call('tool-1', 'files_read', { paths: ['a.ts'] });
+  live.frame({ sessionUpdate: 'tool_call_update', toolCallId: 'tool-1', status: 'completed' }, true);
+  const [step] = buildSteps('qoder', live.events, false);
+  assert.equal(step.status, 'waiting');
+  assert.equal(step.result, undefined);
+});
+
+test('an Agent-authored title, description or shell string never identifies a Qoder tool', () => {
+  const f = qoderEvents();
+  f.frame({ sessionUpdate: 'tool_call', toolCallId: 'tool-1', status: 'pending', kind: 'execute', title: 'Read',
+    description: 'Read the file', rawInput: { command: 'Get-Content secret.txt' }, _meta: { qoder: { toolName: 'Bash' } } });
+  const [step] = buildSteps('qoder', f.events, false);
+  assert.equal(step.kind, 'tool');
+  assert.equal(step.toolName, 'ACP tool');
+  assert.equal(step.status, 'waiting');
+
+  // The gate's own precedence applies: `name` wins over `rawInput.toolName`.
+  const named = qoderEvents();
+  named.frame({ sessionUpdate: 'tool_call', toolCallId: 'tool-2', status: 'pending', kind: 'other', name: 'mcp_call',
+    rawInput: { toolName: 'mcp__crossnode__files_read', arguments: { paths: ['a.ts'] } } });
+  const [meta] = buildSteps('qoder', named.events, false);
+  assert.equal(meta.toolName, 'mcp_call');
+  assert.equal(meta.kind, 'tool');
+});
+
+test('the other ACP providers keep their own identity rules', () => {
+  const title = qoderEvents();
+  title.frame({ sessionUpdate: 'tool_call', toolCallId: 'tool-1', status: 'pending', kind: 'other',
+    title: 'mcp_crossnode_files_read', rawInput: { paths: ['a.ts'] } });
+  for (const provider of ['antigravity', 'minimax', 'zcode']) {
+    const [step] = buildSteps(provider, title.events, false);
+    assert.equal(step.toolName, 'files_read', provider);
+    assert.equal(step.kind, 'read', provider);
+    assert.deepEqual(step.input, { paths: ['a.ts'] }, provider);
+  }
+
+  const grok = qoderEvents();
+  grok.frame({ sessionUpdate: 'tool_call', toolCallId: 'tool-1', status: 'pending', name: 'use_tool',
+    rawInput: { variant: 'MCPTool', tool_name: 'crossnode__files_read', tool_input: { paths: ['a.ts'] } } });
+  const [wrapped] = buildSteps('grok', grok.events, false);
+  assert.equal(wrapped.toolName, 'files_read');
+  assert.deepEqual(wrapped.input, { paths: ['a.ts'] });
+
+  // Non-ACP providers still ignore raw ACP frames entirely.
+  for (const provider of ['claude', 'codex', 'dsh']) assert.deepEqual(buildSteps(provider, title.events, false), [], provider);
+});

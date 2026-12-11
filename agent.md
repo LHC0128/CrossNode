@@ -50,6 +50,7 @@
 | 契约 | `packages/contracts/src/*`、`packages/swarm/src/contracts.ts`、`packages/teams/src/animation-contracts.ts` |
 | 前端 | `packages/workbench/src/lib-agent-providers.ts`、`lib-native-controls.ts`、`ui-native-controls.tsx`、`ui-profile-defaults.tsx`、`member-card-qoder.tsx`、`styles-member-card-qoder.css` |
 | 测试 | `tests/qoder-runtime.test.ts`、`tests/qoder-projection.test.ts`、`tests/native-controls-api.test.ts`、`tests/workbench-native-controls.test.ts` |
+| 原生接口档案（启动/会话/权限/工具/配置/恢复） | `docs/QODER_NATIVE_INTERFACES.md` |
 
 ## 启动
 

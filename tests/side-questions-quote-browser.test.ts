@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { testBrowser } from './helpers/browser.ts';
 
-test('Text selection popover supports inline Quote and Side Question right-panel across Antigravity, Claude, Codex, and DeepSeek (DSH)', { timeout: 60000 }, async (t) => {
+test('Text selection popover supports inline Quote and Side Question right-panel across Antigravity, Claude, Codex, DeepSeek (DSH) and Qoder', { timeout: 60000 }, async (t) => {
   const browser = await testBrowser(t);
   if (!browser) return;
   const source = path.resolve('packages/workbench/src').replaceAll('\\', '/');
@@ -47,6 +47,7 @@ test('Text selection popover supports inline Quote and Side Question right-panel
           claude: { name: 'Claude Code', model: 'claude-opus-4-7' },
           codex: { name: 'Codex', model: 'gpt-5.4' },
           dsh: { name: 'DeepSeek Harness', model: 'deepseek-reasoner' },
+          qoder: { name: 'Qoder', model: 'qmodel' },
         };
         const makeChat = (provider, id) => {
           const meta = providerMeta[provider] ?? { name: provider, model: 'model-x' };
@@ -64,6 +65,7 @@ test('Text selection popover supports inline Quote and Side Question right-panel
           if (cid === 'chat-claude') return 'claude';
           if (cid === 'chat-codex') return 'codex';
           if (cid === 'chat-dsh') return 'dsh';
+          if (cid === 'chat-qoder') return 'qoder';
           return 'antigravity';
         };
 
@@ -128,7 +130,7 @@ test('Text selection popover supports inline Quote and Side Question right-panel
           else if (req.method === 'task_browsers.list') data = { tabs: [], services: [], web_enabled: true, auto_open: false };
           else if (req.method === 'files.external_capabilities') data = { editors: [], open_in_folder: false };
           else if (req.method === 'agent_profiles.controls') data = { provider: req.params?.provider ?? 'antigravity', permissions: [], functions: { compact: { supported: true }, plan: { supported: true }, goal: { supported: true, implementation: 'crossnode' } } };
-          else if (req.method === 'agent_profiles.list') data = ['antigravity', 'claude', 'codex', 'dsh'].map((p) => makeChat(p, 'chat-' + (p === 'antigravity' ? 'agc' : p)).agent_profile);
+          else if (req.method === 'agent_profiles.list') data = ['antigravity', 'claude', 'codex', 'dsh', 'qoder'].map((p) => makeChat(p, 'chat-' + (p === 'antigravity' ? 'agc' : p)).agent_profile);
           else if (req.method === 'subagents.list') data = [];
           else if (req.method === 'questions.list') data = [];
           else if (req.method === 'approvals.list') data = [];
@@ -464,8 +466,8 @@ test('Text selection popover supports inline Quote and Side Question right-panel
   await sqPane.locator('.task-browser-pill .task-browser-tab-close').first().click();
   await sqPane.waitFor({ state: 'detached' });
 
-  // 5. Switch to Claude, Codex, and DeepSeek (dsh) -> inline Quote, Side Question right panel, and /btw are all enabled!
-  for (const provider of ['claude', 'codex', 'dsh'] as const) {
+  // 5. Switch to Claude, Codex, DeepSeek (dsh) and Qoder -> inline Quote, Side Question right panel, and /btw are all enabled!
+  for (const provider of ['claude', 'codex', 'dsh', 'qoder'] as const) {
     await page.evaluate((p) => (window as any).mountProvider(p), provider);
     await page.waitForSelector('.chat-turn .md');
     await page.locator('.chat-header-tool[data-tool="side_questions"]').waitFor({ state: 'visible' });

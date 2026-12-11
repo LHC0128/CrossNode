@@ -1,9 +1,162 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+
+const QODER_PROVIDER_LIST = [
+  'claude',
+  'codex',
+  'dsh',
+  'antigravity',
+  'minimax',
+  'zcode',
+  'grok',
+  'qoder',
+] as const;
+
+/**
+ * The workbench module that owns every extension/skill Agent provider list. It is
+ * bundled for Node (CSS/asset imports emptied) so the exported list and the pure
+ * binding resolver can be asserted without a browser.
+ */
+async function loadProviderModule() {
+  const src = path.resolve('packages/workbench/src').replaceAll('\\', '/');
+  const bundle = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      loader: 'tsx',
+      contents: `export { AGENT_PROVIDERS, effectiveProvidersForExtension } from ${JSON.stringify(src + '/form-extension-import.tsx')};`,
+    },
+    bundle: true,
+    write: false,
+    outfile: 'providers.mjs',
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    loader: {
+      '.css': 'empty',
+      '.png': 'empty',
+      '.jpg': 'empty',
+      '.webp': 'empty',
+      '.mp4': 'empty',
+      '.svg': 'empty',
+      '.woff': 'empty',
+      '.woff2': 'empty',
+    },
+  });
+  const js = bundle.outputFiles.find((file) => file.path.endsWith('.mjs'))!.text;
+  return (await import('data:text/javascript;base64,' + Buffer.from(js, 'utf8').toString('base64'))) as {
+    AGENT_PROVIDERS: readonly string[];
+    effectiveProvidersForExtension: (ext: unknown, bindings: unknown) => Set<string>;
+  };
+}
+
+const digest = 'sha256:06d89f37c12a8b4e9012f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e070fd';
+const stamp = () => new Date().toISOString();
+const skillRecord = (providers?: readonly string[]) => ({
+  revision: 1,
+  revocation_epoch: 0,
+  definition_hash: digest,
+  created_at: stamp(),
+  updated_at: stamp(),
+  archived_at: null,
+  definition: {
+    id: 'qoder-skill',
+    kind: 'skill',
+    enabled: true,
+    metadata: {
+      name: 'Qoder skill',
+      description: 'Parity fixture.',
+      version: '1.0.0',
+      ...(providers ? { providers: [...providers] } : {}),
+      required_mcp_ids: [],
+    },
+    files: [{ path: 'SKILL.md', content: '# Skill', encoding: 'utf8' }],
+  },
+});
+const bindingRecord = (
+  id: string,
+  scope: { type: 'global' } | { type: 'provider'; target_id: string },
+  allow: readonly string[],
+  deny: readonly string[] = [],
+) => ({
+  revision: 1,
+  revocation_epoch: 0,
+  definition_hash: digest,
+  created_at: stamp(),
+  updated_at: stamp(),
+  archived_at: null,
+  definition: { id, scope, allow: [...allow], deny: [...deny], enabled: true },
+});
+
+test('Qoder joins the extension and skill Agent provider lists and resolves provider-scoped bindings', async () => {
+  const { AGENT_PROVIDERS, effectiveProvidersForExtension } = await loadProviderModule();
+
+  // Every other provider keeps its exact identity and order; Qoder is appended.
+  assert.deepEqual([...AGENT_PROVIDERS], [...QODER_PROVIDER_LIST]);
+
+  // A Qoder-compatible skill enabled by a Qoder-scoped binding reaches Qoder.
+  assert.deepEqual(
+    [...effectiveProvidersForExtension(
+      skillRecord(['qoder']),
+      [bindingRecord('provider-qoder', { type: 'provider', target_id: 'qoder' }, ['qoder-skill'])],
+    )],
+    ['qoder'],
+  );
+
+  // A Qoder-scoped binding alone never grants a skill that is not Qoder-compatible.
+  assert.deepEqual(
+    [...effectiveProvidersForExtension(
+      skillRecord(['claude']),
+      [bindingRecord('provider-qoder', { type: 'provider', target_id: 'qoder' }, ['qoder-skill'])],
+    )],
+    [],
+  );
+
+  // A binding scoped to another Agent type never leaks into Qoder.
+  assert.deepEqual(
+    [...effectiveProvidersForExtension(
+      skillRecord(['claude', 'qoder']),
+      [bindingRecord('provider-claude', { type: 'provider', target_id: 'claude' }, ['qoder-skill'])],
+    )],
+    ['claude'],
+  );
+
+  // Global grants still reach Qoder, and a Qoder deny still wins over them.
+  assert.deepEqual(
+    [...effectiveProvidersForExtension(
+      skillRecord(QODER_PROVIDER_LIST),
+      [bindingRecord('global-skills', { type: 'global' }, ['qoder-skill'])],
+    )],
+    [...QODER_PROVIDER_LIST],
+  );
+  assert.deepEqual(
+    [...effectiveProvidersForExtension(
+      skillRecord(QODER_PROVIDER_LIST),
+      [
+        bindingRecord('global-skills', { type: 'global' }, ['qoder-skill']),
+        bindingRecord('provider-qoder', { type: 'provider', target_id: 'qoder' }, [], ['qoder-skill']),
+      ],
+    )].filter((provider) => provider === 'qoder'),
+    [],
+  );
+
+  // The extension editor and the skill installer must keep deriving their lists
+  // from the same exported constant instead of a second hardcoded copy.
+  for (const file of ['form-extension.tsx', 'form-skill-install.tsx']) {
+    const source = await fs.readFile(path.resolve('packages/workbench/src', file), 'utf8');
+    assert.match(source, /AGENT_PROVIDERS/, `${file} must use the shared provider list`);
+    assert.doesNotMatch(
+      source,
+      /'(claude|codex|dsh|antigravity|minimax|zcode|grok)'/,
+      `${file} must not hardcode its own provider list`,
+    );
+  }
+});
 
 test(
   'ExtensionsView renders clean horizontal Skill & MCP rows, filter pills, expandable audit drawer, MCP probe, and assignment rule chips',

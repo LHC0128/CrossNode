@@ -5,10 +5,17 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createFixture } from '../scripts/fixture.ts';
 import { Host } from '../packages/p0-host/src/host.ts';
 import { Backend } from '../packages/coordinator/src/backend.ts';
+import {
+  ConversationSideQuestions,
+  SIDE_QUESTION_SUPPORTED_PROVIDERS,
+  supportsSideQuestions,
+} from '../packages/coordinator/src/conversation-side-questions.ts';
+import type { AgentProvider } from '../packages/agent-host/src/profile.ts';
 import {
   addComposerQuote,
   clearComposerQuotes,
@@ -360,6 +367,92 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 });
 `;
 
+const fakeQoderServerScript = (logPath: string) => `import fs from 'node:fs';
+import { createInterface } from 'node:readline';
+
+const logPath = ${JSON.stringify(logPath)};
+const send = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\\n');
+const log = (entry) => fs.appendFileSync(logPath, JSON.stringify({ pid: process.pid, ...entry }) + '\\n');
+let sessionSeq = 0;
+
+const option = (id, category, values) => ({
+  id, name: id, category, type: 'select', currentValue: values[0],
+  options: values.map((value) => ({ value, name: value })),
+});
+const configOptions = [
+  option('mode', 'mode', ['default', 'acceptEdits', 'auto', 'dontAsk', 'yolo']),
+  option('model', 'model', ['qmodel']),
+  option('reasoning_effort', 'thought_level', ['high', 'low']),
+];
+const modes = {
+  currentModeId: 'default',
+  availableModes: [{ id: 'default' }, { id: 'acceptEdits' }, { id: 'auto' }, { id: 'dontAsk' }, { id: 'yolo' }],
+};
+
+// Crossnode must always launch Qoder with its built-in tools disabled.
+log({ launch: true, argv: process.argv.slice(2) });
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return;
+  const f = JSON.parse(line);
+  log(f);
+  if (f.method === 'initialize') {
+    send({
+      id: f.id,
+      result: {
+        protocolVersion: 1,
+        agentInfo: { name: 'qoder-cli-cn', version: '1.1.107' },
+        agentCapabilities: {
+          loadSession: true,
+          sessionCapabilities: { fork: {} },
+          promptCapabilities: { image: true },
+          _meta: { qoder: { promptQueueing: true } },
+        },
+      },
+    });
+    return;
+  }
+  if (f.method === 'session/new' || f.method === 'session/load') {
+    const sessionId = f.method === 'session/load'
+      ? f.params?.sessionId
+      : 'qoder-sess-' + process.pid + '-' + (++sessionSeq);
+    send({ id: f.id, result: { sessionId, modes, configOptions } });
+    return;
+  }
+  if (f.method === 'session/set_mode') {
+    modes.currentModeId = f.params?.modeId;
+    send({ id: f.id, result: {} });
+    return;
+  }
+  if (f.method === 'session/set_config_option') {
+    const row = configOptions.find((entry) => entry.id === f.params?.configId);
+    if (!row || !row.options.some((entry) => entry.value === f.params?.value)) {
+      send({ id: f.id, error: { code: -32602, message: 'invalid' } });
+      return;
+    }
+    row.currentValue = f.params.value;
+    send({ id: f.id, result: { configOptions } });
+    return;
+  }
+  if (f.method === 'session/prompt') {
+    const blocks = Array.isArray(f.params?.prompt) ? f.params.prompt : [];
+    const promptText = blocks.filter((b) => b?.type === 'text').map((b) => b.text).join('\\n');
+    const tags = [...promptText.matchAll(/TAG:([A-Za-z0-9_-]+)/g)];
+    const reply = 'QODER_REPLY:' + (tags.length ? tags[tags.length - 1][1] : 'ok');
+    send({
+      method: 'session/update',
+      params: {
+        sessionId: f.params?.sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } },
+      },
+    });
+    send({ id: f.id, result: { stopReason: 'end_turn' } });
+    return;
+  }
+  if (f.id !== undefined) send({ id: f.id, result: {} });
+});
+`;
+
 async function setup(t: TestContext) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'crossnode-sq-'));
   const fixture = await createFixture(path.join(directory, 'fixture'));
@@ -381,9 +474,11 @@ async function setup(t: TestContext) {
   const claudeLog = path.join(directory, 'claude-wire.jsonl');
   const codexLog = path.join(directory, 'codex-wire.jsonl');
   const dshLog = path.join(directory, 'dsh-wire.jsonl');
+  const qoderLog = path.join(directory, 'qoder-wire.jsonl');
   const fakeAgyScript = path.join(directory, 'fake-agy.mjs');
   const fakeClaudeScript = path.join(directory, 'fake-claude.mjs');
   const fakeCodexScript = path.join(directory, 'fake-codex.mjs');
+  const fakeQoderScript = path.join(directory, 'fake-qoder.mjs');
   const dshRuntimeDir = path.join(directory, 'dsh-runtime');
   const fakeDshScript = path.join(dshRuntimeDir, 'fake-dsh.mjs');
   const dshHome = path.join(directory, 'dsh-home');
@@ -407,6 +502,7 @@ async function setup(t: TestContext) {
   await fs.writeFile(fakeClaudeScript, fakeClaudeServerScript(claudeLog));
   await fs.writeFile(fakeCodexScript, fakeCodexServerScript(codexLog));
   await fs.writeFile(fakeDshScript, fakeDshServerScript(dshLog));
+  await fs.writeFile(fakeQoderScript, fakeQoderServerScript(qoderLog));
 
   const call = async (method: string, params: Record<string, unknown> = {}) => {
     const res = (await backend.invoke({
@@ -465,6 +561,17 @@ async function setup(t: TestContext) {
     dsh: { home: dshHome, profile: 'crossnode', provider: 'deepseek-official', patches: [] },
   });
 
+  // Qoder has no `native_config` arm and is local-only.
+  await call('agent_profiles.create', {
+    id: 'agent-qoder',
+    name: 'Qoder Test',
+    provider: 'qoder',
+    node_id: 'local',
+    executable: process.execPath,
+    executable_args: [fakeQoderScript],
+    model: 'qmodel',
+  });
+
   const agcChat = await call('conversations.create', {
     id: 'chat-agc-1',
     project_id: fixture.config.workspace.id,
@@ -493,6 +600,13 @@ async function setup(t: TestContext) {
     expected_profile_revision: 1,
   });
 
+  const qoderChat = await call('conversations.create', {
+    id: 'chat-qoder-1',
+    project_id: fixture.config.workspace.id,
+    agent_profile_id: 'agent-qoder',
+    expected_profile_revision: 1,
+  });
+
   const readJsonl = async <T = any>(filePath: string): Promise<T[]> => {
     const raw = await fs.readFile(filePath, 'utf8').catch(() => '');
     return raw
@@ -515,21 +629,29 @@ async function setup(t: TestContext) {
     claudeChat,
     codexChat,
     dshChat,
+    qoderChat,
     readPrompts,
     readClaudeWire: () => readJsonl(claudeLog),
     readCodexWire: () => readJsonl(codexLog),
     readDshWire: () => readJsonl(dshLog),
+    readQoderWire: () => readJsonl(qoderLog),
   };
 }
 
-test('lib-quote formats, parses, detects overflow, and supports all four providers', () => {
+test('lib-quote formats, parses, detects overflow, and supports every admitted provider', () => {
   assert.equal(supportsQuoteAndSideQuestion('antigravity'), true);
   assert.equal(supportsQuoteAndSideQuestion('claude'), true);
   assert.equal(supportsQuoteAndSideQuestion('codex'), true);
   assert.equal(supportsQuoteAndSideQuestion('dsh'), true);
+  assert.equal(supportsQuoteAndSideQuestion('minimax'), true);
+  assert.equal(supportsQuoteAndSideQuestion('zcode'), true);
+  assert.equal(supportsQuoteAndSideQuestion('grok'), true);
+  assert.equal(supportsQuoteAndSideQuestion('qoder'), true);
   assert.equal(supportsQuoteAndSideQuestion('unknown'), false);
   assert.equal(supportsQuoteAndSideQuestion(undefined), false);
+  assert.equal(supportsQuoteAndSideQuestion(null), false);
   assert.equal(supportsAgcQuoteAndSideQuestion('claude'), true);
+  assert.equal(supportsAgcQuoteAndSideQuestion('qoder'), true);
 
   const multiline = '第一行内容\n\n\n第二行内容   \r\n第三行';
   const normalized = normalizeQuoteText(multiline);
@@ -912,5 +1034,261 @@ test('Side questions run isolated read-only sidecars without polluting main cont
       side_question_id: sqId,
     });
     assert.equal(res.deleted, true);
+  }
+});
+
+test('Qoder side questions run an isolated read-only sidecar with no native Qoder tool surface', async (t) => {
+  const f = await setup(t);
+
+  // 1. Run a primary turn on the Qoder main conversation so the side question has host context.
+  await f.call('conversations.send', {
+    conversation_id: f.qoderChat.id,
+    id: 'turn-qoder-main-1',
+    expected_revision: f.qoderChat.revision,
+    text: 'TAG:QMAIN1 主会话第一轮问题',
+    idempotency_key: 'idem-qoder-main-1',
+  });
+  await until(
+    () => f.call('conversations.get', { conversation_id: f.qoderChat.id }),
+    (chat) => chat.turn_count === 1 && !ACTIVE.has(chat.status) && !chat.active_session_id,
+    'qoder main turn 1 finished',
+  );
+  const qoderMainMsgs = await f.call('conversations.messages', { conversation_id: f.qoderChat.id });
+  assert.equal(
+    qoderMainMsgs[0]?.status,
+    'succeeded',
+    'qoder main turn 1 succeeded: ' + JSON.stringify(qoderMainMsgs[0]?.error),
+  );
+
+  // 2. Qoder is admitted and the sidecar carries Crossnode-enforced read-only settings.
+  const qoderSq = await f.call('conversations.side_questions.create', {
+    conversation_id: f.qoderChat.id,
+    id: 'sq-qoder-1',
+    source_turn_id: 'turn-qoder-main-1',
+    source_role: 'assistant',
+    quoted_text: 'Qoder 摘录片段：验证旁路只读兼容',
+  });
+  assert.equal(qoderSq.id, 'sq-qoder-1');
+  assert.equal(qoderSq.provider, 'qoder');
+  assert.equal(qoderSq.agent_name, 'Qoder Test');
+  assert.equal(qoderSq.source_turn_id, 'turn-qoder-main-1');
+  assert.equal(qoderSq.source_role, 'assistant');
+  assert.equal(qoderSq.quoted_text, 'Qoder 摘录片段：验证旁路只读兼容');
+
+  const qoderSidecar = await f.call('conversations.get', {
+    conversation_id: qoderSq.sidecar_conversation_id,
+  });
+  assert.equal(qoderSidecar.settings.work_mode, 'default');
+  // Qoder advertises no native read-only mode: `default` is the only mode that still
+  // routes every tool call through Crossnode, so read-only is enforced by the grant.
+  assert.equal(qoderSidecar.settings.native_controls?.provider, 'qoder');
+  assert.equal(qoderSidecar.settings.native_controls?.permission_mode, 'default');
+  assert.equal(qoderSidecar.settings.native_controls?.sandbox_mode, undefined);
+  assert.equal(qoderSidecar.settings.native_controls?.approval_policy, undefined);
+  assert.equal(qoderSidecar.settings.authorization.permission_mode, 'read_only');
+  assert.deepEqual(qoderSidecar.settings.authorization.modes, ['read']);
+  assert.equal(qoderSidecar.settings.authorization.full_access_confirmed, false);
+
+  // The sidecar never leaks into conversations.list.
+  const listedChats = await f.call('conversations.list', {
+    project_id: f.fixture.config.workspace.id,
+  });
+  assert.equal(
+    listedChats.some((chat: { id: string }) => chat.id === qoderSq.sidecar_conversation_id),
+    false,
+  );
+
+  // 3. Send turn 1 inside the side question.
+  await f.call('conversations.side_questions.send', {
+    conversation_id: f.qoderChat.id,
+    side_question_id: 'sq-qoder-1',
+    id: 'sqturn-qoder-1',
+    idempotency_key: 'sqturn-qoder-1-idem',
+    text: 'TAG:QODER_SIDE1 解释一下 Qoder 引用',
+  });
+  const qoderSqAfter1 = await until(
+    async () =>
+      (await f.call('conversations.side_questions.list', { conversation_id: f.qoderChat.id })).items[0],
+    (item) => item && item.turn_count === 1 && !ACTIVE.has(item.status) && !item.active_session_id,
+    'qoder side question turn 1 finished',
+  );
+  assert.equal(qoderSqAfter1.title, 'TAG:QODER_SIDE1 解释一下 Qoder 引用');
+
+  const qoderSideMsgs = await f.call('conversations.messages', {
+    conversation_id: qoderSq.sidecar_conversation_id,
+  });
+  assert.equal(
+    qoderSideMsgs[0]?.status,
+    'succeeded',
+    'qoder side question succeeded: ' + JSON.stringify(qoderSideMsgs[0]?.error),
+  );
+  // Stored sidecar turn text stays clean (not XML-polluted).
+  assert.equal(qoderSideMsgs[0]?.text, 'TAG:QODER_SIDE1 解释一下 Qoder 引用');
+  assert.equal(qoderSideMsgs[0]?.assistant_text, 'QODER_REPLY:QODER_SIDE1');
+
+  // 4. Verify the wire: read-only grant, side-question prompt, no native tool surface.
+  const qoderWire = await f.readQoderWire();
+  const launches = qoderWire.filter((entry) => entry.launch);
+  assert.ok(launches.length >= 1, 'Qoder launches recorded');
+  for (const launch of launches) {
+    assert.deepEqual(
+      launch.argv.slice(-3),
+      ['--acp', '--tools', ''],
+      'Qoder must always launch with every built-in tool disabled',
+    );
+  }
+
+  const sidePromptCall = qoderWire.find(
+    (entry) =>
+      entry.method === 'session/prompt' &&
+      (entry.params?.prompt ?? []).some((b: any) => (b?.text ?? '').includes('TAG:QODER_SIDE1')),
+  );
+  assert.ok(sidePromptCall, 'Qoder side-question session/prompt recorded');
+  const sidePromptText = (sidePromptCall.params?.prompt ?? []).map((b: any) => b.text ?? '').join('\n');
+  assert.match(sidePromptText, /<side_question_notice>/);
+  assert.match(sidePromptText, /<primary_conversation_context/);
+  assert.match(sidePromptText, /TAG:QMAIN1/);
+  assert.match(sidePromptText, /<quoted_excerpt role="assistant" turn_id="turn-qoder-main-1">/);
+  assert.match(sidePromptText, /Qoder 摘录片段：验证旁路只读兼容/);
+  assert.match(sidePromptText, /"permission_mode":"read_only"/);
+  assert.doesNotMatch(sidePromptText, /"permission_mode":"full_access"/);
+
+  // Every Qoder session is pinned to the Crossnode-enforced `default` mode; the CLI
+  // never answers permission requests itself.
+  const setModes = qoderWire.filter((entry) => entry.method === 'session/set_mode');
+  for (const entry of setModes) assert.equal(entry.params?.modeId, 'default');
+  const sideNew = qoderWire.find(
+    (entry) =>
+      entry.method === 'session/new' &&
+      entry.pid === sidePromptCall.pid,
+  );
+  assert.ok(sideNew, 'Qoder sidecar session/new recorded');
+
+  // 5. Send a follow-up in the same side question: it resumes its OWN sidecar session.
+  await f.call('conversations.side_questions.send', {
+    conversation_id: f.qoderChat.id,
+    side_question_id: 'sq-qoder-1',
+    id: 'sqturn-qoder-2',
+    idempotency_key: 'sqturn-qoder-2-idem',
+    text: 'TAG:QODER_SIDE2 再追问一个细节',
+  });
+  await until(
+    async () =>
+      (await f.call('conversations.side_questions.list', { conversation_id: f.qoderChat.id })).items[0],
+    (item) => item && item.turn_count === 2 && !ACTIVE.has(item.status) && !item.active_session_id,
+    'qoder side question turn 2 finished',
+  );
+
+  const wireAfter2 = await f.readQoderWire();
+  const followUp = wireAfter2.find(
+    (entry) =>
+      entry.method === 'session/prompt' &&
+      (entry.params?.prompt ?? []).some((b: any) => (b?.text ?? '').includes('TAG:QODER_SIDE2')),
+  );
+  assert.ok(followUp, 'Qoder follow-up session/prompt recorded');
+  assert.equal(followUp.params?.sessionId, sidePromptCall.params?.sessionId, 'follow-up reuses the sidecar session');
+  const followUpText = (followUp.params?.prompt ?? []).map((b: any) => b.text ?? '').join('\n');
+  assert.match(followUpText, /<side_question_notice>/);
+  assert.doesNotMatch(
+    followUpText,
+    /<primary_conversation_context/,
+    'follow-up does not repeat the initial host snapshot',
+  );
+
+  // 6. Main conversation stays 100% isolated: no side-question text, no extra turns.
+  await f.call('conversations.send', {
+    conversation_id: f.qoderChat.id,
+    id: 'turn-qoder-main-2',
+    expected_revision: (await f.call('conversations.get', { conversation_id: f.qoderChat.id })).revision,
+    text: 'TAG:QMAIN2 主会话第二轮问题',
+    idempotency_key: 'idem-qoder-main-2',
+  });
+  await until(
+    () => f.call('conversations.get', { conversation_id: f.qoderChat.id }),
+    (chat) => chat.turn_count === 2 && !ACTIVE.has(chat.status) && !chat.active_session_id,
+    'qoder main turn 2 finished',
+  );
+
+  const finalWire = await f.readQoderWire();
+  const mainPrompt2 = finalWire.find(
+    (entry) =>
+      entry.method === 'session/prompt' &&
+      (entry.params?.prompt ?? []).some((b: any) => (b?.text ?? '').includes('TAG:QMAIN2')),
+  );
+  assert.ok(mainPrompt2, 'Qoder main turn 2 prompt recorded');
+  assert.notEqual(
+    mainPrompt2.params?.sessionId,
+    sidePromptCall.params?.sessionId,
+    'main and sidecar use separate Qoder native sessions',
+  );
+  const mainPrompt2Text = (mainPrompt2.params?.prompt ?? []).map((b: any) => b.text ?? '').join('\n');
+  assert.doesNotMatch(mainPrompt2Text, /TAG:QODER_SIDE1|TAG:QODER_SIDE2|<side_question_notice>/);
+
+  const mainMessages = await f.call('conversations.messages', { conversation_id: f.qoderChat.id });
+  assert.equal(mainMessages.length, 2);
+  assert.ok(
+    mainMessages.every((turn: { text: string }) => !/TAG:QODER_SIDE/.test(turn.text)),
+    'side-question turns never reach the main conversation',
+  );
+
+  // 7. Delete removes the Qoder side question cleanly.
+  const deleted = await f.call('conversations.side_questions.delete', {
+    conversation_id: f.qoderChat.id,
+    side_question_id: 'sq-qoder-1',
+  });
+  assert.equal(deleted.deleted, true);
+  const afterDelete = await f.call('conversations.side_questions.list', {
+    conversation_id: f.qoderChat.id,
+  });
+  assert.equal(afterDelete.items.length, 0);
+});
+
+test('a provider without side-question support still fails with PROVIDER_UNSUPPORTED', () => {
+  assert.equal(supportsSideQuestions('qoder'), true);
+  assert.equal(supportsSideQuestions('dsh'), true);
+  assert.equal(supportsSideQuestions('antigravity'), true);
+  assert.equal(supportsSideQuestions('claude'), true);
+  assert.equal(supportsSideQuestions('codex'), true);
+  assert.equal(supportsSideQuestions('minimax'), true);
+  assert.equal(supportsSideQuestions('zcode'), true);
+  assert.equal(supportsSideQuestions('grok'), true);
+  assert.equal(supportsSideQuestions(undefined), false);
+  assert.equal(supportsSideQuestions(null), false);
+  assert.equal(supportsSideQuestions('unknown' as AgentProvider), false);
+  assert.equal(SIDE_QUESTION_SUPPORTED_PROVIDERS.size, 8);
+
+  const db = new DatabaseSync(':memory:');
+  try {
+    const unsupported = {
+      get: () => ({
+        id: 'chat-unsupported',
+        project_id: 'project',
+        agent_profile_id: 'agent-unsupported',
+        deleted: false,
+        archived: false,
+      }),
+      sidecarOf: () => null,
+    };
+    const profiles = {
+      get: () => ({
+        id: 'agent-unsupported',
+        name: 'Unsupported Test',
+        provider: 'unknown' as AgentProvider,
+        revision: 1,
+        archived_at: null,
+      }),
+    };
+    const sideQuestions = new ConversationSideQuestions(
+      db,
+      unsupported as never,
+      profiles as never,
+      {},
+    );
+    assert.throws(
+      () => sideQuestions.create({ conversation_id: 'chat-unsupported', id: 'sq-unsupported' }),
+      (error: Error & { code?: string }) => error.code === 'PROVIDER_UNSUPPORTED',
+    );
+  } finally {
+    db.close();
   }
 });

@@ -61,6 +61,87 @@ test('runtime failures explain known busy, filesystem and native-configuration c
   assert.equal(runtimeFailurePhase('starting_cli', {method:'crossnode/runtimeProgress',params:{phase:'private-key'}}), 'starting_cli');
 });
 
+test('Qoder runtime failures explain each Qoder cause with its own fixed diagnostic and never reflect adapter text', () => {
+  const expected: Record<string, string> = {
+    AUTHENTICATION_REQUIRED: 'native_authentication_required',
+    QODER_VERSION_UNVERIFIED: 'qoder_version_unverified',
+    QODER_MODE_DRIFT: 'qoder_mode_drift',
+    QODER_SLASH_COMMAND_UNSUPPORTED: 'qoder_slash_command_unsupported',
+    NATIVE_RESUME_UNAVAILABLE: 'native_resume_unavailable',
+    AGENT_START_FAILED: 'agent_start_failed',
+    NATIVE_CANCEL_UNCONFIRMED: 'native_cancel_unconfirmed',
+    RUNTIME_TERMINATION_UNCONFIRMED: 'runtime_termination_unconfirmed',
+    IMAGE_INPUT_UNSUPPORTED: 'image_input_unsupported',
+    SUBAGENT_UNAVAILABLE: 'subagent_unavailable',
+    CONVERSATION_BUSY: 'conversation_busy',
+    RUNTIME_CLOSED: 'runtime_closed',
+  };
+  const context = {code:'PERSISTENT_RUNTIME_FAILED', provider:'qoder', phase:'running'} as const;
+  const messages = new Set<string>();
+  for (const [code, reason] of Object.entries(expected)) {
+    const event = runtimeFailure({code, message:'raw cli output /private-command API_KEY=secret-example', stack:'private stack'}, context);
+    assert.equal(event.provider, 'qoder');
+    assert.equal(event.phase, 'running');
+    assert.equal(event.diagnostic_version, 1);
+    assert.equal(event.underlying_code, code);
+    assert.equal(event.reason, reason);
+    assert.equal(typeof event.message, 'string');
+    assert.ok(event.message.length > 0, code + ' needs a user-facing message');
+    messages.add(event.message);
+    for (const leak of ['raw cli output', 'private-command', 'API_KEY', 'secret-example', 'private stack', 'Antigravity']) {
+      assert.equal(JSON.stringify(event).includes(leak), false, code + ' must not reflect ' + leak);
+    }
+    // The coordinator rebuilds a saved diagnostic from its own public fields alone.
+    const rebuilt = runtimeFailure({code: event.underlying_code, reason: event.reason}, context);
+    assert.equal(rebuilt.underlying_code, code);
+    assert.equal(rebuilt.reason, reason);
+    assert.equal(rebuilt.message, event.message);
+  }
+  assert.equal(messages.size, Object.keys(expected).length, 'every Qoder cause keeps its own diagnostic');
+  const auth = runtimeFailure({code:'AUTHENTICATION_REQUIRED', message:'Authentication required token must never leak'}, {...context, phase:'initializing_agent'});
+  assert.equal(auth.reason, 'native_authentication_required');
+  assert.match(auth.message, /Qoder CLI/);
+  assert.match(auth.message, /登录/);
+  assert.doesNotMatch(auth.message, /Antigravity/);
+  assert.equal(JSON.stringify(auth).includes('token must never leak'), false);
+});
+
+test('an unmapped Qoder cause still falls back safely, and Qoder mappings leave every other provider untouched', () => {
+  const qoder = {code:'PERSISTENT_RUNTIME_FAILED', provider:'qoder', phase:'submitting_message'} as const;
+  const unmapped = runtimeFailure({code:'QODER_FUTURE_CODE', message:'private native content'}, qoder);
+  assert.equal('underlying_code' in unmapped, false);
+  assert.equal(unmapped.reason, 'message_submission_failed');
+  assert.equal(JSON.stringify(unmapped).includes('private native content'), false);
+  // Shared causes and fork reasons keep their existing diagnostics for Qoder.
+  const shared = runtimeFailure({code:'ACP_REQUEST_TIMEOUT', message:'private'}, {...qoder, phase:'running'});
+  assert.equal(shared.underlying_code, 'ACP_REQUEST_TIMEOUT');
+  assert.equal(shared.reason, 'acp_request_timeout');
+  const fork = runtimeFailure({code:'NATIVE_FORK_UNAVAILABLE', reason:'anchor_not_found', stage:'locating_anchor', message:'PRIVATE'}, {...qoder, phase:'forking_session'});
+  assert.equal(fork.underlying_code, 'NATIVE_FORK_UNAVAILABLE');
+  assert.equal(fork.reason, 'anchor_not_found');
+  assert.equal(fork.fork_stage, 'locating_anchor');
+  assert.equal(JSON.stringify(fork).includes('PRIVATE'), false);
+  // No other provider adopts a Qoder-only cause.
+  for (const provider of ['dsh', 'codex', 'claude', 'antigravity', 'minimax', 'zcode', 'grok'] as const) {
+    for (const code of ['QODER_VERSION_UNVERIFIED', 'QODER_MODE_DRIFT', 'QODER_SLASH_COMMAND_UNSUPPORTED', 'NATIVE_RESUME_UNAVAILABLE',
+      'AGENT_START_FAILED', 'NATIVE_CANCEL_UNCONFIRMED', 'RUNTIME_TERMINATION_UNCONFIRMED', 'IMAGE_INPUT_UNSUPPORTED',
+      'SUBAGENT_UNAVAILABLE', 'RUNTIME_CLOSED']) {
+      const event = runtimeFailure({code, message:'private'}, {code:'PERSISTENT_RUNTIME_FAILED', provider, phase:'running'});
+      assert.equal('underlying_code' in event, false, provider + ' must not adopt ' + code);
+      assert.equal(event.reason, 'agent_execution_failed');
+      assert.equal(JSON.stringify(event).includes('private'), false);
+    }
+  }
+  // Antigravity authentication and ZCode busy text stay exactly as they were.
+  assert.match(runtimeFailure({code:'AUTHENTICATION_REQUIRED'}, {
+    code:'PERSISTENT_RUNTIME_FAILED', provider:'antigravity', phase:'starting_cli',
+  }).message, /Antigravity CLI/);
+  const zcode = runtimeFailure({code:'CONVERSATION_BUSY'}, {code:'PERSISTENT_RUNTIME_FAILED', provider:'zcode', phase:'submitting_message'});
+  assert.equal(zcode.underlying_code, 'CONVERSATION_BUSY');
+  assert.equal(zcode.reason, 'conversation_busy');
+  assert.match(zcode.message, /ZCode/);
+});
+
 for (const provider of ['dsh', 'codex', 'claude'] as const) test(
   provider + ' persistent worker returns a safe startup diagnostic without submitting or replaying a prompt',
   {timeout:15000}, async t => {

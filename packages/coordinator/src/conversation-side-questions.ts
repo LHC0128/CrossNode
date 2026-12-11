@@ -28,6 +28,7 @@ export const SIDE_QUESTION_SUPPORTED_PROVIDERS = new Set<AgentProvider>([
   'minimax',
   'zcode',
   'grok',
+  'qoder',
 ]);
 
 export function supportsSideQuestions(provider: AgentProvider | null | undefined): boolean {
@@ -179,6 +180,11 @@ export class ConversationSideQuestions {
     // `read_only`, runs Claude CLI in native `plan` mode, and auto-denies `ExitPlanMode`
     // and native escalations. Codex & DSH use native `read-only` sandbox +
     // `approval_policy: 'never'`, and Antigravity uses native `read_only`.
+    // Qoder advertises no native read-only mode at all: `defaultNativeControls('qoder')`
+    // pins the single Crossnode-enforced `default` mode (every other Qoder mode answers
+    // permission requests inside the CLI and would bypass the bridge allow-list), so the
+    // read-only scope comes from the `read_only` authorization below; `nativeBridgePermission`
+    // retains that mode for Qoder instead of widening the turn.
     const workMode = provider === 'claude' ? 'plan' : 'default';
     const authorization = permissionAuthorization(provider === 'claude' ? 'ask' : 'read_only', []);
     const nativeControls =

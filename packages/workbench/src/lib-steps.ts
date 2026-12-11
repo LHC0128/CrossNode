@@ -196,6 +196,29 @@ function grokMcpCall(raw: unknown): { name: string; input: unknown } | null {
   };
 }
 
+/** Providers whose tool frames arrive as raw ACP `session/update` notifications. */
+const ACP_PROVIDERS = new Set(['antigravity', 'minimax', 'zcode', 'grok', 'qoder']);
+
+/**
+ * Qoder reaches a bridge tool through its own `mcp_call` meta tool, so the ACP frame
+ * carries no `name`: the identity its permission gate keys on is `name`, then
+ * `rawInput.toolName` (`toolTarget()` in `qoder-runtime.ts`), and a deferred MCP call
+ * keeps the real arguments under `rawInput.arguments`. An Agent-authored title,
+ * description or shell string is never an identity, so a frame that announces none
+ * stays an opaque tool instead of being classified from prose.
+ */
+function qoderToolCall(update: Rec): { name: string; input: unknown } {
+  const raw = isRec(update.rawInput) ? update.rawInput : {};
+  const announced = str(update.name);
+  return {
+    name: (announced || str(raw.toolName) || 'ACP tool')
+      .replace(/^mcp__crossnode__/, '')
+      .replace(/^mcp_crossnode_/, '')
+      .replace(/^crossnode_/, ''),
+    input: !announced && isRec(raw.arguments) ? raw.arguments : update.rawInput ?? update.args,
+  };
+}
+
 /** Classify a Crossnode tool call by name and pull out the thing it acted on. */
 export function describeTool(rawName: string, input: unknown): Shape {
   const name = rawName.replace(/^mcp__crossnode__/, '').replace(/^crossnode_/, '');
@@ -890,7 +913,7 @@ function buildStepsNow(provider: string, events: StepEvent[], finished: boolean)
     const payload = isRec(event.payload) ? event.payload : {};
     const native: Rec = isRec(payload.native) ? payload.native : {};
     const id = 'e' + event.sequence;
-    if ((provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok') && native.method === 'session/update') {
+    if (ACP_PROVIDERS.has(provider) && native.method === 'session/update') {
       const params = isRec(native.params) ? native.params : {};
       const update = isRec(params.update) ? params.update : {};
       if (native.crossnode?.replay === true) continue;
@@ -901,10 +924,11 @@ function buildStepsNow(provider: string, events: StepEvent[], finished: boolean)
         const merged = { ...previous, ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)) };
         acpTools.set(callId, merged);
         const wrapped = provider === 'grok' ? grokMcpCall(merged.rawInput) : null;
-        const name = wrapped?.name ?? (str(merged.name) || str(merged.title) || 'ACP tool').replace(/^mcp_crossnode_/, '');
+        const qoder = provider === 'qoder' ? qoderToolCall(merged) : null;
+        const name = wrapped?.name ?? qoder?.name ?? (str(merged.name) || str(merged.title) || 'ACP tool').replace(/^mcp_crossnode_/, '');
         // ask_question is surfaced through Crossnode's interactive UserQuestionCard, not as an opaque step.
         if (name === 'ask_question' || name === 'Run ask_question') continue;
-        const input = wrapped ? wrapped.input : merged.rawInput ?? merged.args;
+        const input = wrapped ? wrapped.input : qoder ? qoder.input : merged.rawInput ?? merged.args;
         const step = addTool(callId, name, input);
         // Partial ACP updates retain their previous identity and input. Host image
         // receipts remain separate; matching by name/path would invent correlation.
@@ -926,7 +950,7 @@ function buildStepsNow(provider: string, events: StepEvent[], finished: boolean)
       const input = payload.input;
       const result = payload.result;
       const imageReceipt = tool === 'images_read' ? toolReceiptImages(payload.projection) : undefined;
-      if (imageReceipt && (provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok')) {
+      if (imageReceipt && ACP_PROVIDERS.has(provider)) {
         // ACP does not expose MCP image blocks or this transport's request ID.
         // Display only the Host's actual returned bytes; never guess a native call by path.
         const step = addTool('host:' + imageReceipt.receiptId, tool, input);
