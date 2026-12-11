@@ -287,7 +287,7 @@ export function dshModels(input: unknown, selectedProvider?: string): ModelCatal
 /** Metadata-only subprocesses: never create a thread, send a prompt or boot a DSH profile. */
 export async function readLocalModelCatalog(
   profile: CatalogProfile,
-  timeoutMs = profile.provider === 'antigravity' ? 22000 : profile.provider === 'minimax' || profile.provider === 'grok' ? 25000 : profile.provider === 'zcode' ? 20000 : 15000,
+  timeoutMs = profile.provider === 'antigravity' ? 22000 : profile.provider === 'minimax' || profile.provider === 'grok' ? 25000 : profile.provider === 'zcode' || profile.provider === 'qoder' ? 20000 : 15000,
   signal?: AbortSignal,
   options: { configOnly?: boolean } = {},
 ): Promise<ModelCatalog> {
@@ -310,11 +310,13 @@ export async function readLocalModelCatalog(
     const { readGrokModelCatalog } = await import('./grok-model-catalog.ts');
     return readGrokModelCatalog(profile, signal);
   }
-  // Qoder's selectable models only exist inside a live ACP session
-  // (`session/new` configOptions / models.availableModels). Starting the CLI
-  // with no arguments would open an interactive TUI on this machine, so a cold
-  // read fails closed and the resident session path supplies the catalog.
-  if (profile.provider === 'qoder') return emptyModelCatalog('qoder', 'MODEL_CATALOG_UNAVAILABLE');
+  // Qoder's selectable models exist only inside a live ACP session
+  // (`session/new` configOptions / models.availableModels), so the reader opens a
+  // throwaway, prompt-free session through the Qoder runtime and closes it.
+  if (profile.provider === 'qoder') {
+    const { readQoderModelCatalog } = await import('./qoder-model-catalog.ts');
+    return readQoderModelCatalog(profile, timeoutMs, signal);
+  }
   if (!profile.executable) return emptyModelCatalog(profile.provider, 'EXECUTABLE_REQUIRED');
   if (profile.native_config && profile.native_config.kind !== profile.provider)
     return emptyModelCatalog(profile.provider, 'NATIVE_CONFIG_INVALID');

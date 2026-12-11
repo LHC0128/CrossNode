@@ -224,13 +224,6 @@ async function testAgent(input: TestInput) {
   const mcpFile = path.join(directory, 'agent-test.mcp.json');
   try {
     output({ kind: 'agent_test.stage', stage: 'preparing' });
-    // Qoder exposes no headless connection-test surface. Fail closed with the module's
-    // existing unsupported-configuration code before any marker, credential or child
-    // process side effect, instead of falling through to the DSH adapter.
-    if (input.profile.provider === 'qoder')
-      throw Object.assign(new Error('Qoder has no connection test surface.'), {
-        code: 'INVALID_CONFIG',
-      });
     if (!input.profile.executable || !path.isAbsolute(input.profile.executable)) {
       failure = 'INVALID_CONFIG';
     } else {
@@ -575,6 +568,39 @@ async function testAgent(input: TestInput) {
         } finally {
           await runtime.close().catch(() => {});
         }
+      } else if (input.profile.provider === 'qoder') {
+        const { createQoderRuntime } = await import('./qoder-runtime.ts');
+        const runtime = await createQoderRuntime({
+          executable: input.profile.executable,
+          executableArgs: input.profile.executable_args,
+          cwd: directory,
+          env: environment,
+          mcpConfig: mcpFile,
+          model: input.profile.model,
+          reasoningEffort: input.profile.reasoning_effort,
+          signal: abort.signal,
+          stderr: (chunk) => hint(chunk.toString('utf8')),
+        });
+        try {
+          const result = await runtime.prompt({
+            prompt,
+            signal: abort.signal,
+            onSubmissionStarted: calling,
+            emit: (event) => {
+              if (event.method !== 'session/update' || !record(event.params) || !record(event.params.update)) return;
+              const update = event.params.update;
+              if (update.sessionUpdate === 'agent_message_chunk' && record(update.content) && update.content.type === 'text')
+                addText(update.content.text);
+              // Qoder can run its own MCP meta tools without ever raising
+              // session/request_permission, so any tool frame fails the test.
+              if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') toolAttempt();
+            },
+          });
+          normalFinish = result.status === 'completed';
+          exitCode = normalFinish ? 0 : 1;
+        } finally {
+          await runtime.close().catch(() => {});
+        }
       } else {
         if (!input.profile.dsh) throw new Error('INVALID_CONFIG');
         const result = await runDsh({
@@ -634,6 +660,9 @@ async function testAgent(input: TestInput) {
         'ANTIGRAVITY_POLICY_CONFLICT',
         'MINIMAX_VERSION_UNVERIFIED',
         'MINIMAX_MODELS_UNAVAILABLE',
+        'QODER_VERSION_UNVERIFIED',
+        'ACP_PROTOCOL_UNSUPPORTED',
+        'QODER_MODE_DRIFT',
         'ZCODE_RATE_LIMITED',
         'GROK_RATE_LIMITED',
         'CONFIGURATION_ERROR',

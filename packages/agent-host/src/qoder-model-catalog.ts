@@ -1,5 +1,10 @@
-import { emptyModelCatalog, type CatalogModel, type ModelCatalog } from './model-catalog.ts';
+import * as fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { emptyModelCatalog, type CatalogModel, type CatalogProfile, type ModelCatalog } from './model-catalog.ts';
+import { agentEnvironment } from './runtime-settings.ts';
 import { modelIdentifier } from '../../contracts/src/model-identifier.ts';
+import type { QoderRuntime } from './qoder-runtime.ts';
 
 /**
  * Qoder CLI CN model picker.
@@ -95,4 +100,66 @@ export function qoderModels(nativeSession: unknown): ModelCatalog {
 export function buildQoderResidentCatalog(nativeSession: unknown): ModelCatalog | null {
   const catalog = qoderModels(nativeSession);
   return catalog.reason ? null : catalog;
+}
+
+/**
+ * Cold Qoder model-catalog read.
+ *
+ * Qoder's selectable models only exist inside a live ACP session, so this reader
+ * opens a throwaway one through the Qoder runtime and reads `session/new`
+ * (`configOptions` / `models.availableModels`) from it. It is prompt-free:
+ * `initialize` + `session/new` + close, never `runtime.prompt()`, so no model is
+ * called and no quota is spent.
+ *
+ * The runtime is the only launcher used here, so the CLI always starts with
+ * `--acp --tools ""` and `mode = default`; it can neither open an interactive
+ * TUI nor run a Qoder built-in tool on its own. No model, reasoning effort or
+ * MCP server is requested, and the session directory is an owned temporary
+ * directory removed in `finally`.
+ */
+export async function readQoderModelCatalog(
+  profile: CatalogProfile,
+  timeoutMs = 20000,
+  signal?: AbortSignal,
+): Promise<ModelCatalog> {
+  if (signal?.aborted) return emptyModelCatalog('qoder', 'CANCELLED');
+  // Fail closed before launching anything. The Qoder runtime has no native-config
+  // arm, so the field must stay absent rather than being ignored.
+  if (!profile.executable) return emptyModelCatalog('qoder', 'EXECUTABLE_REQUIRED');
+  if (profile.native_config) return emptyModelCatalog('qoder', 'NATIVE_CONFIG_INVALID');
+  // One controller bounds the whole read by the caller's deadline and signal.
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+  const aborted = () => emptyModelCatalog('qoder', signal?.aborted ? 'CANCELLED' : 'MODEL_CATALOG_TIMEOUT');
+  let runtime: QoderRuntime | undefined;
+  let tempRoot: string | undefined;
+  try {
+    const env = agentEnvironment(profile.environment_keys);
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'crossnode-qoder-models-'));
+    const { createQoderRuntime } = await import('./qoder-runtime.ts');
+    runtime = await createQoderRuntime({
+      executable: profile.executable,
+      executableArgs: profile.executable_args ?? [],
+      cwd: tempRoot,
+      env,
+      signal: controller.signal,
+      requestTimeoutMs: Math.max(1000, Math.min(timeoutMs, 30000)),
+    });
+    if (controller.signal.aborted) return aborted();
+    // The projection already carries MODEL_CATALOG_INVALID / MODEL_CATALOG_EMPTY.
+    return qoderModels(runtime.nativeSession);
+  } catch (cause) {
+    if (controller.signal.aborted) return aborted();
+    const code = record(cause) && typeof cause.code === 'string' && /^[A-Z0-9_]{1,100}$/.test(cause.code)
+      ? cause.code : null;
+    // AGENT_START_FAILED means the CLI process itself could not be spawned.
+    return emptyModelCatalog('qoder', code === 'AGENT_START_FAILED' ? 'EXECUTABLE_UNAVAILABLE' : code ?? 'MODEL_CATALOG_UNAVAILABLE');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+    await runtime?.close().catch(() => {});
+    if (tempRoot) await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
+  }
 }

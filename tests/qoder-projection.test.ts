@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeQoderEvent } from '../packages/agent-host/src/qoder-events.ts';
 import { buildQoderResidentCatalog, qoderModels, qoderReasoningEfforts } from '../packages/agent-host/src/qoder-model-catalog.ts';
-import { emptyModelCatalog, modelCatalogSchema, readLocalModelCatalog } from '../packages/agent-host/src/model-catalog.ts';
+import { modelCatalogSchema, readLocalModelCatalog } from '../packages/agent-host/src/model-catalog.ts';
 import { projectAssistantOutput, assistantOutputView } from '../packages/coordinator/src/assistant-output.ts';
 import { projectConversationOutput } from '../packages/coordinator/src/conversation-output.ts';
 import { nativeSessionActivity } from '../packages/coordinator/src/session-activity.ts';
@@ -166,11 +166,10 @@ test('the resident catalog exposes the advertised Qoder reasoning-effort dimensi
   assert.deepEqual(qoderReasoningEfforts(undefined), { efforts: [], current: null });
 });
 
-test('the cold Qoder catalog read fails closed instead of launching the CLI', async () => {
+test('the cold Qoder catalog read is routed to its own fail-closed reader', async () => {
   const catalog = await readLocalModelCatalog({
-    provider: 'qoder', node_id: 'local', executable: 'qoderclicn', executable_args: [], environment_keys: [],
+    provider: 'qoder', node_id: 'local', executable: undefined, executable_args: [], environment_keys: [],
   } as never);
-  assert.deepEqual(catalog, { ...emptyModelCatalog('qoder', 'MODEL_CATALOG_UNAVAILABLE'), checked_at: catalog.checked_at });
   assert.equal(catalog.source, 'unavailable');
-  assert.equal(catalog.reason, 'MODEL_CATALOG_UNAVAILABLE');
+  assert.equal(catalog.reason, 'EXECUTABLE_REQUIRED');
 });
