@@ -6,6 +6,7 @@ import {
   DSH_SPINNER_VERBS,
   GROK_SPINNER_VERBS,
   MINIMAX_SPINNER_VERBS,
+  QODER_SPINNER_VERBS,
   resolveProviderSpinnerText,
   spinnerShape,
   type ProviderTurnTokens,
@@ -14,6 +15,7 @@ import {
 import type { SpinnerActivityLike } from './lib-agent-activity.ts';
 import { useAnimatedTokens, useReducedMotion } from './ui-claude-spinner.tsx';
 import { DS_FISH } from './member-card-deepseek-marks.ts';
+import { QODER_RING, QODER_WEDGE } from './ui-provider-mark.tsx';
 import './styles-provider-spinner.css';
 
 type SpinnerProps = {
@@ -251,7 +253,48 @@ function GrokOrbitGlyph({ shape, reducedMotion }: { shape: SpinnerShape; reduced
   );
 }
 
-function SpinnerLine({ provider, glyph, text, meta }: { provider: 'codex' | 'dsh' | 'minimax' | 'grok'; glyph: ReactNode; text: string; meta: string | null }) {
+/** Qoder: the official mark, a brand-green wedge over an ink ring. The wedge is the live part — it breathes
+ *  while thinking and pops while replying — while a band of light sweeps the whole mark for reading and
+ *  running, and parks as a caret inside the wedge for editing. */
+function QoderMarkGlyph({ shape, reducedMotion }: { shape: SpinnerShape; reducedMotion: boolean }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipId = `pv-qd-clip-${uid}`;
+  const beamId = `pv-qd-beam-${uid}`;
+  return (
+    <svg
+      className="pv-qoder-mark"
+      data-shape={shape}
+      data-reduced={reducedMotion ? '1' : undefined}
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        {/* The light only ever shows through the mark's own silhouette. */}
+        <clipPath id={clipId}>
+          <path d={QODER_RING} />
+          <path d={QODER_WEDGE} />
+        </clipPath>
+        <linearGradient id={beamId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop className="pv-qd-beam-stop" offset="0%" stopColor="#ffffff" stopOpacity="0" />
+          <stop className="pv-qd-beam-stop" offset="50%" stopColor="#ffffff" stopOpacity="1" />
+          <stop className="pv-qd-beam-stop" offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {/* Painted in the official order (wedge, then ring over it) so the ring's edge stays the mark's edge. */}
+      <path className="pv-qd-wedge" d={QODER_WEDGE} />
+      <path className="pv-qd-ring" d={QODER_RING} />
+      <g clipPath={`url(#${clipId})`}>
+        <rect className="pv-qd-beam" x="-8" y="0" width="8" height="24" fill={`url(#${beamId})`} />
+        <rect className="pv-qd-caret" x="18.6" y="6" width="2.4" height="13" rx="1.2" />
+      </g>
+    </svg>
+  );
+}
+
+function SpinnerLine({ provider, glyph, text, meta }: { provider: 'codex' | 'dsh' | 'minimax' | 'grok' | 'qoder'; glyph: ReactNode; text: string; meta: string | null }) {
   return (
     <div className="pv-spinner" data-provider={provider} role="status" aria-live="polite">
       {glyph}
@@ -323,6 +366,22 @@ export function MinimaxLiveSpinner({ seed, startedAt, tokens, activity, hideElap
       glyph={<MinimaxWaveGlyph shape={spinnerShape(activity)} reducedMotion={reducedMotion} />}
       text={resolveProviderSpinnerText(MINIMAX_SPINNER_VERBS, seed, activity)}
       meta={meta || null}
+    />
+  );
+}
+
+/** Qoder reports no token counts: its ACP prompt result carries 0 tokens and Crossnode publishes no usage or
+ *  speed for it, so a readout would always be a lie. `tokens` stays in the props for parity and is never read. */
+export function QoderLiveSpinner({ seed, startedAt, activity, hideElapsed = false }: SpinnerProps) {
+  useLocale();
+  const reducedMotion = useReducedMotion();
+  const elapsed = useElapsedSeconds(startedAt);
+  return (
+    <SpinnerLine
+      provider="qoder"
+      glyph={<QoderMarkGlyph shape={spinnerShape(activity)} reducedMotion={reducedMotion} />}
+      text={resolveProviderSpinnerText(QODER_SPINNER_VERBS, seed, activity)}
+      meta={hideElapsed ? null : formatClaudeDuration(elapsed)}
     />
   );
 }

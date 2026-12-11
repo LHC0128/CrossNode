@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import path from 'node:path';
 import {
   captureDshUsage,
   CODEX_SPINNER_VERBS,
   DSH_SPINNER_VERBS,
+  GROK_SPINNER_VERBS,
+  MINIMAX_SPINNER_VERBS,
+  QODER_SPINNER_VERBS,
   extractCodexTurnTokens,
   extractDshTurnTokens,
   resolveProviderSpinnerText,
@@ -60,4 +65,34 @@ test('DSH turn tokens come from the live stream and from failed attempts in the 
   const attempt = native(5, 'assistant/attempt', { stream: [{ chunk: { type: 'usage', usage: { inputTokens: 200, outputTokens: 5 } } }] });
   assert.deepEqual(extractDshTurnTokens('dsh-a', events(attempt)), { inputTokens: 200, outputTokens: 45 });
   assert.deepEqual(extractDshTurnTokens('dsh-b', []), { inputTokens: 0, outputTokens: 0 });
+});
+
+test('Qoder keeps one verb while thinking, shows recorded work in English, and borrows no other provider verb', () => {
+  const verb = resolveProviderSpinnerText(QODER_SPINNER_VERBS, 'session-1', { phase: 'thinking', label: '思考中' });
+  assert.ok(QODER_SPINNER_VERBS.includes(verb));
+  assert.equal(resolveProviderSpinnerText(QODER_SPINNER_VERBS, 'session-1', { phase: 'waiting_model' }), verb);
+  assert.ok(QODER_SPINNER_VERBS.includes(resolveProviderSpinnerText(QODER_SPINNER_VERBS, 'session-1', null)));
+  assert.equal(resolveProviderSpinnerText(QODER_SPINNER_VERBS, 's', { phase: 'running_command', label: '执行命令' }), 'Running command');
+  assert.equal(resolveProviderSpinnerText(QODER_SPINNER_VERBS, 's', { phase: 'responding', label: '正在回答' }), 'Responding');
+  assert.equal(resolveProviderSpinnerText(QODER_SPINNER_VERBS, 's', { phase: 'waiting_model', label: '等待新活动' }), 'Waiting for activity');
+  const others = [...CODEX_SPINNER_VERBS, ...DSH_SPINNER_VERBS, ...MINIMAX_SPINNER_VERBS, ...GROK_SPINNER_VERBS];
+  for (const candidate of QODER_SPINNER_VERBS) {
+    assert.equal(others.includes(candidate), false, `${candidate} belongs to another provider`);
+  }
+});
+
+test('the Qoder spinner never renders a token readout and no Qoder token extractor exists', async () => {
+  const lib = await fs.readFile(path.resolve('packages/workbench/src/lib-provider-spinner.ts'), 'utf8');
+  assert.doesNotMatch(lib, /Qoder(Usage|TurnTokens)/);
+
+  const spinner = await fs.readFile(path.resolve('packages/workbench/src/ui-provider-spinner.tsx'), 'utf8');
+  const start = spinner.indexOf('export function QoderLiveSpinner');
+  assert.ok(start >= 0, 'the Qoder spinner exists');
+  const body = spinner.slice(start, spinner.indexOf('\n}\n', start) + 2);
+  assert.doesNotMatch(body, /useTokenReadout|formatClaudeTokens|useAnimatedTokens/);
+
+  const timeline = await fs.readFile(path.resolve('packages/workbench/src/ui-turn-timeline.tsx'), 'utf8');
+  const call = timeline.indexOf('<QoderLiveSpinner');
+  assert.ok(call >= 0, 'the turn timeline renders the Qoder spinner');
+  assert.doesNotMatch(timeline.slice(call, timeline.indexOf('/>', call)), /tokens=/);
 });

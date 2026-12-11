@@ -1,5 +1,6 @@
 /* Live status line for Codex (an ink point that reshapes with the work), DeepSeek (a halftone
-   whale in the deepseek.com blues), and MiniMax (a 7-bar coral-magenta-to-orange waveform emblem). */
+   whale in the deepseek.com blues), MiniMax (a 7-bar coral-magenta-to-orange waveform emblem),
+   Grok (the slashed event horizon) and Qoder (its official green wedge over an ink ring). */
 .pv-spinner {
   --pv-lo: var(--ink-3);
   --pv-hi: var(--ink);
@@ -84,6 +85,34 @@
     --pv-gk-track: #3a3e45;
     --pv-lo: #9aa0a6;
     --pv-hi: #ffffff;
+  }
+}
+
+/* Qoder: the official mark's two tones. The ring is inked like the app's own text; the beam is the opposite
+   tone, so the light that sweeps the mark reads on both halves in either theme. */
+.pv-spinner[data-provider='qoder'] {
+  --pv-qd-ink: #1b1714;
+  --pv-qd-green: #2adb5c;
+  --pv-qd-beam: #ffffff;
+  --pv-lo: #15803d;
+  --pv-hi: #2adb5c;
+}
+
+:root[data-theme='dark'] .pv-spinner[data-provider='qoder'] {
+  --pv-qd-ink: #ededed;
+  --pv-qd-green: #35e06c;
+  --pv-qd-beam: #0a0a0a;
+  --pv-lo: #2adb5c;
+  --pv-hi: #b9ffcb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] .pv-spinner[data-provider='qoder'] {
+    --pv-qd-ink: #ededed;
+    --pv-qd-green: #35e06c;
+    --pv-qd-beam: #0a0a0a;
+    --pv-lo: #2adb5c;
+    --pv-hi: #b9ffcb;
   }
 }
 
@@ -572,5 +601,133 @@
   .pv-spinner .pv-minimax-wave .pv-mm-bar {
     animation: none;
     transition: none;
+  }
+}
+
+/* ---------- Qoder: the official green wedge over its ink ring ---------- */
+/* The wedge and the beam carry every motion; the ring stays put, so the mark never turns into a blob. */
+.pv-qoder-mark {
+  flex: none;
+  display: block;
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+}
+.pv-qoder-mark .pv-qd-ring {
+  fill: var(--pv-qd-ink, #1b1714);
+}
+.pv-qoder-mark .pv-qd-wedge {
+  fill: var(--pv-qd-green, #2adb5c);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: opacity 220ms ease;
+}
+.pv-qoder-mark .pv-qd-beam-stop {
+  stop-color: var(--pv-qd-beam, #ffffff);
+}
+.pv-qoder-mark .pv-qd-beam,
+.pv-qoder-mark .pv-qd-caret {
+  opacity: 0;
+}
+.pv-qoder-mark .pv-qd-caret {
+  fill: var(--pv-qd-ink, #1b1714);
+}
+
+/* think: only the wedge breathes */
+.pv-qoder-mark[data-shape='think'] .pv-qd-wedge {
+  animation: pv-qd-think 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* read: one unhurried sweep of light across the whole mark */
+.pv-qoder-mark[data-shape='read'] .pv-qd-beam {
+  animation: pv-qd-sweep 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* run: the same light, racing */
+.pv-qoder-mark[data-shape='run'] .pv-qd-beam {
+  animation: pv-qd-sweep 0.62s linear infinite;
+}
+/* edit: a caret setting characters inside the wedge */
+.pv-qoder-mark[data-shape='edit'] .pv-qd-caret {
+  opacity: 1;
+  animation: pv-blink 1s steps(1) infinite;
+}
+/* reply: the wedge speaks */
+.pv-qoder-mark[data-shape='reply'] .pv-qd-wedge {
+  animation: pv-qd-speak 1.05s ease-in-out infinite;
+}
+
+.pv-qoder-mark[data-reduced='1'] .pv-qd-wedge {
+  animation: none !important;
+  transform: none;
+  opacity: 1;
+}
+.pv-qoder-mark[data-reduced='1'] .pv-qd-beam {
+  animation: none !important;
+  opacity: 0;
+}
+.pv-qoder-mark[data-reduced='1'] .pv-qd-caret {
+  animation: none !important;
+}
+
+@keyframes pv-qd-think {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The beam rests off the mark to the left and leaves it to the right; only the sweep makes it visible. */
+@keyframes pv-qd-sweep {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+
+@keyframes pv-qd-speak {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  22% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  44% {
+    transform: scale(0.98);
+    opacity: 0.82;
+  }
+  66% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-spinner .pv-qoder-mark .pv-qd-wedge,
+  .pv-spinner .pv-qoder-mark .pv-qd-beam,
+  .pv-spinner .pv-qoder-mark .pv-qd-caret {
+    animation: none;
+    transition: none;
+  }
+  .pv-spinner .pv-qoder-mark .pv-qd-wedge {
+    transform: none;
+    opacity: 1;
+  }
+  .pv-spinner .pv-qoder-mark .pv-qd-beam {
+    opacity: 0;
   }
 }

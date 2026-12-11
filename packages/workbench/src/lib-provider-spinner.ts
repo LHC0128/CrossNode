@@ -1,12 +1,15 @@
 import type { StepEvent } from './lib-steps.ts';
 import { resolveEnglishSpinnerLabel, type SpinnerActivityLike } from './lib-agent-activity.ts';
 
-/** The live status line of Codex (the ink point), DeepSeek (the halftone whale), and MiniMax (the waveform emblem). */
+/** The live status line of Codex (the ink point), DeepSeek (the halftone whale), MiniMax (the waveform
+ *  emblem), Grok (the slashed horizon) and Qoder (the official mark). */
 
 export const CODEX_SPINNER_VERBS: readonly string[] = ['Thinking', 'Reasoning', 'Considering'];
 export const DSH_SPINNER_VERBS: readonly string[] = ['Surfacing', 'Plankton-sifting', 'Schooling'];
 export const MINIMAX_SPINNER_VERBS: readonly string[] = ['Resonating', 'Harmonizing', 'Modulating', 'Synthesizing'];
 export const GROK_SPINNER_VERBS: readonly string[] = ['Grokking', 'Orbiting', 'Reasoning', 'Computing'];
+/** Qoder's own verbs, from its rubber duck: never borrowed from another provider's list. */
+export const QODER_SPINNER_VERBS: readonly string[] = ['Paddling', 'Bobbing', 'Diving'];
 
 /** What the glyph draws. Only recorded phases pick a shape; anything else reads as thinking. */
 export type SpinnerShape = 'think' | 'read' | 'run' | 'edit' | 'reply';

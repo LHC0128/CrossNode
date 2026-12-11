@@ -19,7 +19,7 @@ import { ClaudeLiveSpinner } from './ui-claude-spinner.tsx';
 import { extractAntigravityTurnTokens } from './lib-antigravity-spinner.ts';
 import { AntigravityLiveSpinner } from './ui-antigravity-spinner.tsx';
 import { extractCodexTurnTokens, extractDshTurnTokens, extractGrokTurnTokens, extractMinimaxTurnTokens } from './lib-provider-spinner.ts';
-import { CodexLiveSpinner, DshLiveSpinner, GrokLiveSpinner, MinimaxLiveSpinner } from './ui-provider-spinner.tsx';
+import { CodexLiveSpinner, DshLiveSpinner, GrokLiveSpinner, MinimaxLiveSpinner, QoderLiveSpinner } from './ui-provider-spinner.tsx';
 
 export type TurnExecution = {
   provider: string;
@@ -138,7 +138,9 @@ export const TurnTimeline = memo(function TurnTimeline({ element, parts, project
   const dshLive = provider === 'dsh' && live;
   const minimaxLive = provider === 'minimax' && live;
   const grokLive = provider === 'grok' && live;
-  const customLiveSpinner = claudeLive || antigravityLive || codexLive || dshLive || minimaxLive || grokLive;
+  // Qoder reports no token counts, so it gets a live spinner but deliberately no token extraction.
+  const qoderLive = provider === 'qoder' && live;
+  const customLiveSpinner = claudeLive || antigravityLive || codexLive || dshLive || minimaxLive || grokLive || qoderLive;
   const claudeTokens = useMemo(() => {
     void liveUsageTick;
     return claudeLive ? extractClaudeTurnTokens(events ?? [], liveUsage) : undefined;
@@ -260,6 +262,8 @@ export const TurnTimeline = memo(function TurnTimeline({ element, parts, project
       <MinimaxLiveSpinner seed={sessionId} startedAt={startedAt} tokens={minimaxTokens} activity={activity} hideElapsed={hideElapsed} />
     ) : grokLive ? (
       <GrokLiveSpinner seed={sessionId} startedAt={startedAt} tokens={grokTokens} activity={activity} hideElapsed={hideElapsed} />
+    ) : qoderLive ? (
+      <QoderLiveSpinner seed={sessionId} startedAt={startedAt} activity={activity} hideElapsed={hideElapsed} />
     ) : null}
     {cloneElement(element, {
       key: 'tail',

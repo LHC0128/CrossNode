@@ -352,10 +352,10 @@ test('Grok runtime config stamp separates permission modes and quota parser guar
   assert.equal(switchedCatalog.current_model, 'composer-2.5');
 });
 
-test('Grok audit regressions: 7-provider discovery schema, _meta+usage merge, and CONFIGURATION_ERROR classification', () => {
-  // 7 providers (including grok) must pass agentDiscoverySchema
+test('Grok audit regressions: every-provider discovery schema, _meta+usage merge, and CONFIGURATION_ERROR classification', () => {
+  // Every adapter (including grok) must pass agentDiscoverySchema
   const discoveryInput = agentDiscoverySchema.parse({ providers: [...DISCOVERY_PROVIDERS] });
-  assert.equal(discoveryInput.providers?.length, 7);
+  assert.deepEqual(discoveryInput.providers, [...DISCOVERY_PROVIDERS]);
   assert.ok(discoveryInput.providers?.includes('grok'));
 
   // turn_completed.usage merged alongside prompt _meta (without _meta.usage) must NOT be dropped

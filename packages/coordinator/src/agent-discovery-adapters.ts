@@ -307,7 +307,9 @@ const qoderAdapter: AgentDiscoveryAdapter = {
   packages: new Set(),
   directScriptEntries: [],
   requiresConfiguration: [],
-  supportsPlatform: () => true,
+  // Only win32 has been observed; provider-capabilities.ts gates launch the same way,
+  // so a candidate found elsewhere is reported unsupported instead of adoptable.
+  supportsPlatform: (platform) => platform === 'win32',
   knownSeeds({ platform, home }) {
     if (platform === 'win32') {
       // The CLI installer keeps qoderclicn.exe inside its own versioned folder.

@@ -223,6 +223,22 @@ export const agentProfileSchema = z
         message: 'Grok Build supports disabled or live web search, not cached search.',
       });
     }
+    if (profile.provider === 'qoder') {
+      if (profile.web_search !== 'disabled')
+        context.addIssue({
+          code: 'custom',
+          path: ['web_search'],
+          message: 'Qoder native web search is not exposed by this adapter.',
+        });
+      // Qoder's ACP session advertises no subagent policy option, so a stored value
+      // would be accepted and then silently ignored by the runtime.
+      if (profile.subagent_policy !== undefined)
+        context.addIssue({
+          code: 'custom',
+          path: ['subagent_policy'],
+          message: 'Qoder exposes no native subagent policy.',
+        });
+    }
     if (profile.provider === 'dsh') {
       if (
         profile.dsh &&
