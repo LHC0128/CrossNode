@@ -446,3 +446,38 @@ test('policy arguments cannot override the ACP entry point or the permission mod
     await assert.rejects(f.create(), code('INVALID_CONFIG'), argument);
   }
 });
+
+test('the native title, context ratio and credits come from the transcript Qoder itself writes', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'crossnode-qoder-home-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const project = path.join(root, 'projects', 'C--runtime');
+  await fs.mkdir(project, { recursive: true });
+  await fs.writeFile(path.join(project, 'qoder-native.jsonl'), [
+    JSON.stringify({ type: 'user', message: { content: '你好 [Crossnode current-turn authorization] {"permission_mode":"full_access"}' } }),
+    JSON.stringify({ type: 'assistant', uuid: 'a1', message: { usage: { context_usage_ratio: 0.25, credits: 0.5, request_id: 'r1' } } }),
+  ].join('\n') + '\n');
+  const updates: Record<string, any>[] = [];
+  const f = await fixture(t, 'normal', { dashboard: update => updates.push(update as Record<string, any>) }, { QODER_CONFIG_DIR: root });
+  const runtime = await f.create();
+  assert.equal(typeof runtime.readMetadata, 'function');
+  // The Crossnode authorization block is stripped before the title leaves the runtime.
+  assert.deepEqual(await runtime.readMetadata!({ title: true }), {
+    source: 'qoder_session_store', native_session_id: 'qoder-native', title: { value: '你好', source: 'provider' },
+  });
+  assert.equal(await runtime.readMetadata!({}), undefined);
+  await until(async () => updates.length > 0);
+  const update = updates[0];
+  assert.equal(update.provider, 'qoder');
+  assert.equal(update.native_session_id, 'qoder-native');
+  assert.deepEqual(update.context, { used_tokens: null, window_tokens: null, used_percent: 25, quality: 'reported' });
+  assert.deepEqual(update.quota, { status: 'available', windows: [{ id: 'session_credits', unit: 'credits', used: 0.5 }] });
+  assert.equal(update.speed, undefined);
+  // A turn emits the same title as a lifecycle event, before the turn closes.
+  const events: Record<string, any>[] = [];
+  await runtime.prompt({ ...input(frame => events.push(frame)) });
+  const titleIndex = events.findIndex(frame => frame.params?.event === 'native_title');
+  const finishedIndex = events.findIndex(frame => frame.params?.event === 'turn_finished');
+  assert.ok(titleIndex >= 0 && finishedIndex > titleIndex);
+  assert.equal(events[titleIndex].params.title, '你好 [Crossnode current-turn authorization] {"permission_mode":"full_access"}');
+  assert.equal(events[titleIndex].params.sessionId, 'qoder-native');
+});

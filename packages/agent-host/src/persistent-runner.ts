@@ -276,7 +276,7 @@ async function currentMcpOwner(request:RuntimeMcpRequest,signal:AbortSignal) {
   // reload is meant to read edited MCP configuration; ordinary turn reuse still
   // checks all configuration/requirements separately before granting tools.
   if(identity.input.provider==='codex')return identity;
-  if(identity.input.provider==='zcode'||identity.input.provider==='grok'){
+  if(identity.input.provider==='zcode'||identity.input.provider==='grok'||identity.input.provider==='qoder'){
     const snapshot=await runtimeConfigurationSnapshot(identity.input);
     if(mcpIdentity!==identity||runtime!==identity.owner||!runtime.alive||runtime.sessionId!==request.expected_native_session_id||snapshot.stamp!==identity.stamp||signal.aborted||lifetime.signal.aborted)
       return null;
@@ -1578,7 +1578,7 @@ async function execute(command: Command): Promise<void> {
     } else {
       quotaReader = undefined;
     }
-    if(['claude','codex','zcode','grok'].includes(command.input.provider))mcpIdentity={owner:runtime,sessionId:command.id,input:catalogInput,stamp:nextStamp,scope:runtimeLiveScope};
+    if(['claude','codex','zcode','grok','qoder'].includes(command.input.provider))mcpIdentity={owner:runtime,sessionId:command.id,input:catalogInput,stamp:nextStamp,scope:runtimeLiveScope};
     lifetime.signal.throwIfAborted();
     if (command.input.control || command.input.mode === 'plan') {
       const caps =

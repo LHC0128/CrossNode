@@ -6,6 +6,8 @@
  * envelope (`crossnode/qoder`) and on the raw ACP frames the installed
  * `qoderclicn --acp` process actually emits.
  */
+import { nativeTitleEvent } from './native-title.ts';
+
 export function normalizeQoderEvent(native: Record<string, any>) {
   const params = native.params;
   if (native.crossnode?.replay === true)
@@ -13,6 +15,11 @@ export function normalizeQoderEvent(native: Record<string, any>) {
   if (native.method === 'crossnode/qoder') {
     if (params?.event === 'session_started' && typeof params.sessionId === 'string')
       return { kind: 'session.started', native_session_id: params.sessionId };
+    // Qoder announces no title over ACP; the runtime reads its own transcript instead.
+    if (params?.event === 'native_title') {
+      const title = nativeTitleEvent(params.title, params.sessionId, 'provider');
+      if (title) return title;
+    }
     if (params?.event === 'turn_finished')
       return { kind: 'turn.finished', native_session_id: params.sessionId ?? null,
         status: params.stopReason === 'end_turn' && params.status === 'completed' ? 'completed' :

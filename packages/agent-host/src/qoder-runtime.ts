@@ -20,8 +20,10 @@
  * - a tool call that reaches `in_progress`/`completed` without ever producing
  *   a `session/request_permission` is reported as `native_tool_without_permission`
  *   so the residual meta-tool surface stays visible in session events;
- * - no compact, no plan, no usage/quota, no account, no MCP status/reload/OAuth
- *   and no subagent observer is claimed.
+ * - no compact, no plan, no account, no MCP status/reload/OAuth and no subagent
+ *   observer is claimed. Qoder reports no token counts and no quota over ACP at
+ *   all, so context usage, credits and the session title are read from the
+ *   transcript the CLI itself writes, never inferred from streamed text.
  */
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
@@ -40,6 +42,10 @@ import {
 import type { NativeForkSpec } from './native-fork.ts';
 import type { SwarmRuntimeControls } from './swarm-controls.ts';
 import type { SeededSubagent } from '../../contracts/src/native-subagents.ts';
+import { QoderDashboardCollector } from './dashboard-qoder.ts';
+import { newQoderSessionCursor, readQoderSession, type QoderSessionReading } from './qoder-session-store.ts';
+import { normalizeNativeTitle } from './native-title.ts';
+import type { QoderNativeMetadata } from './native-metadata.ts';
 
 type ObjectValue = Record<string, unknown>;
 const record = (value: unknown): value is ObjectValue => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -113,6 +119,8 @@ export interface QoderRuntimeOptions {
   emit?: (event: ObjectValue) => void;
   /** Accepted for call-site compatibility; no subagent observer is wired. */
   knownSubagents?: SeededSubagent[];
+  /** Crossnode dashboard sink for the context ratio and credits read from Qoder's own transcript. */
+  dashboard?: (update: unknown) => void;
   requestTimeoutMs?: number;
   interruptTimeoutMs?: number;
   interjectionTimeoutMs?: number;
@@ -152,6 +160,8 @@ export interface QoderRuntime {
   readonly interjectionCapability: NativeInterjectionCapability;
   readonly nativeSession: ObjectValue;
   configureTurn(settings: { model?: string; reasoningEffort?: string; subagentPolicy?: 'off' | 'balanced' | 'aggressive' }, signal: AbortSignal): Promise<boolean>;
+  /** Qoder's own session title, read from the transcript the CLI writes. */
+  readMetadata?(selection?: { title?: boolean }, signal?: AbortSignal): Promise<QoderNativeMetadata | undefined>;
   interruptCurrent(signal?: AbortSignal): Promise<QoderInterruptResult>;
   interject(input: NativeInterjectionInput): Promise<NativeInterjectionResult>;
   stopSubagent(nativeId: string, signal?: AbortSignal, expectedAttemptId?: string): Promise<void>;
@@ -512,6 +522,54 @@ export async function createQoderRuntime(options: QoderRuntimeOptions): Promise<
     const option = rows.find(row => record(row) && row.category === category && row.type === 'select');
     return record(option) && Array.isArray(option.options) ? option : undefined;
   };
+  const currentModel = () => {
+    const option = configOption('model');
+    return option && typeof option.currentValue === 'string' ? option.currentValue : undefined;
+  };
+  // Qoder's ACP surface reports no token counts, no quota and no title, so the
+  // transcript it writes is the only source for all three. Reads are serialized
+  // because they share one incremental cursor.
+  const transcriptCursor = newQoderSessionCursor();
+  let transcriptRead: Promise<QoderSessionReading | null> = Promise.resolve(null);
+  const readTranscript = (signal?: AbortSignal) => {
+    const next = transcriptRead
+      .then(() => (sessionId
+        ? readQoderSession({
+          nativeSessionId: sessionId,
+          env: options.env ?? process.env,
+          signal,
+          cursor: transcriptCursor,
+        })
+        : null))
+      .catch(() => null);
+    transcriptRead = next;
+    return next;
+  };
+  const collector = options.dashboard
+    ? new QoderDashboardCollector({
+      emit: update => options.dashboard!(update),
+      sessionId: () => sessionId,
+      model: currentModel,
+    })
+    : undefined;
+  /** A transcript read never holds a turn open; a slow one still finishes in the background. */
+  const readTranscriptBounded = async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 2000); });
+    try { return await Promise.race([readTranscript(), timeout]); }
+    finally { clearTimeout(timer); }
+  };
+  const scheduleTranscriptRetry = (reading: QoderSessionReading | null) => {
+    // The CLI can flush its transcript just after the prompt result; read once more.
+    if (reading && (reading.context_usage_ratio !== null || reading.credits !== null)) return;
+    const timer = setTimeout(() => { void readTranscript().then(next => collector?.publish(next)); }, 1500);
+    timer.unref?.();
+  };
+  const publishTranscript = async () => {
+    const reading = await readTranscript();
+    collector?.publish(reading);
+    scheduleTranscriptRetry(reading);
+  };
   /** A requested effort that is not advertised yet may still arrive as a notification. */
   const waitForEffortOption = async (signal: AbortSignal) => {
     const deadline = Date.now() + (options.configOptionWaitMs ?? 2000);
@@ -645,6 +703,8 @@ export async function createQoderRuntime(options: QoderRuntimeOptions): Promise<
     throw cause;
   }
   initializing = false;
+  // A resumed or forked session already has a transcript to report from.
+  void publishTranscript();
 
   const startPromptFlight = (promptBlocks: unknown[], onSubmitted?: (requestId: number) => void): { flight: PromptFlight; written: boolean } => {
     let capturedId = 0;
@@ -678,6 +738,14 @@ export async function createQoderRuntime(options: QoderRuntimeOptions): Promise<
       return { supported: true };
     },
     configureTurn: configure,
+    async readMetadata(selection, signal) {
+      if (!selection?.title || !sessionId || closed || poisoned) return undefined;
+      const reading = await readTranscript(signal);
+      const title = normalizeNativeTitle(reading?.title ?? null);
+      return title
+        ? { source: 'qoder_session_store', native_session_id: sessionId, title: { value: title, source: 'provider' } }
+        : undefined;
+    },
     async interject(input) {
       const prior = interjections.get(input.id);
       if (prior) return prior.text === input.text ? prior.result : rejectedInterjection('IDEMPOTENCY_CONFLICT');
@@ -862,6 +930,12 @@ export async function createQoderRuntime(options: QoderRuntimeOptions): Promise<
             : stopReason === 'end_turn' ? 'completed' : stopReason === 'cancelled' ? 'cancelled' : 'unverified';
           const reusable = status !== 'unverified' && !turn.fatal && !poisoned && !closed;
           if (!reusable) poisoned = true;
+          // Qoder's own title and readings exist only in its transcript, so they are
+          // read while this turn can still emit them.
+          const reading = await readTranscriptBounded();
+          if (reading?.title) lifecycle('native_title', { title: reading.title });
+          collector?.publish(reading);
+          scheduleTranscriptRetry(reading);
           lifecycle('turn_finished', {
             status,
             stopReason,

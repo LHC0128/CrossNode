@@ -233,6 +233,37 @@ function paidUsageView(window: QuotaWindow): QuotaAmountView | null {
   };
 }
 
+/**
+ * Credits are small decimals (`0.2891945`), so two decimals would hide the difference
+ * between turns. Three decimals keep a session's spend readable without noise, and a
+ * positive spend never reads as zero.
+ */
+function creditsAmount(value: number): string {
+  if (value > 0 && value < 0.001) return `<${number(0.001, 3)}`;
+  return number(value, 3);
+}
+
+/**
+ * Qoder reports only the credits spent in the native session: no allowance, no
+ * percentage and no reset. Every label stays app-owned so a provider-side Chinese
+ * label cannot leak into the English UI, and spent credits are never "exhausted"
+ * because there is no allowance to run out of.
+ */
+function creditsView(window: QuotaWindow): QuotaAmountView | null {
+  if (!finite(window.used)) return null;
+  return {
+    kind: 'amount',
+    window,
+    id: window.id,
+    shortLabel: tr('积分', 'Credits'),
+    label: tr('积分', 'Credits'),
+    rowLabel: tr('积分', 'Credits'),
+    text: tr('已用 {0}', 'Spent {0}', { 0: creditsAmount(window.used) }),
+    level: 'normal',
+    empty: false,
+  };
+}
+
 export function quotaView(window: QuotaWindow, index = 0, count = 1): QuotaView | null {
   if (isPaidUsage(window)) return paidUsageView(window);
   const used = quotaUsedPercent(window);
@@ -254,6 +285,9 @@ export function quotaView(window: QuotaWindow, index = 0, count = 1): QuotaView 
       limited,
     };
   }
+  // Spent credits carry neither a percentage nor a remaining allowance, so they would
+  // otherwise fall through to `null` and disappear from every surface.
+  if (window.unit === 'credits') return creditsView(window);
   if (!finite(window.remaining)) return null;
   const empty = window.remaining <= 0;
   return {

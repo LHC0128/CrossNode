@@ -44,7 +44,7 @@ export const dashboardQuotaSchema = z.object({
     enabled: z.boolean().optional(),
     remaining: count.nullable().optional(),
     limit: count.nullable().optional(),
-    unit: z.enum(['percent', 'USD', 'CNY', 'tokens', 'requests']),
+    unit: z.enum(['percent', 'USD', 'CNY', 'tokens', 'requests', 'credits']),
     resets_at: timestamp.nullable().optional(),
     window_minutes: count.positive().nullable().optional(),
     /** Natural calendar period for sources that do not report a rolling duration. */

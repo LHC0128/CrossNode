@@ -623,16 +623,11 @@ function DashboardSurface({
   const quotaStale = stale || !!quota?.stale || !!quotaStatus?.error;
   const quotaTemporary =
     !!quota && (quotaTemporarilyUnavailable(quota) || quota.status === 'error');
-  // Qoder exposes neither usage/quota nor account probing over ACP. Its reader answers
-  // `unsupported_provider`, so the whole allowance surface stays hidden and no refresh
-  // is ever issued for it.
-  const quotaUnsupported = effectiveProvider === 'qoder';
   // Claude, DSH and Grok keep their quota surface while the next reading is pending, so the
   // toolbar does not shift when it arrives (Grok's first CLI read can take many seconds).
   // Codex can use an API/proxy configuration with no readable account quota.
   const showQuota =
-    !quotaUnsupported &&
-    (views.length > 0 || data?.provider === 'claude' || data?.provider === 'dsh' || data?.provider === 'grok' || quotaTemporary);
+    views.length > 0 || data?.provider === 'claude' || data?.provider === 'dsh' || data?.provider === 'grok' || quotaTemporary;
   const retryAt =
     quota?.reason === 'rate_limited' && quota.retry_after ? Date.parse(quota.retry_after) : NaN;
   const quotaRateLimited = Number.isFinite(retryAt) && retryAt > Date.now();
@@ -754,7 +749,6 @@ function DashboardSurface({
       !requestKey ||
       !visible ||
       !onScreen ||
-      quotaUnsupported ||
       quotaRefreshCapability.flag !== true ||
       quotaRequest.current ||
       quotaBusy

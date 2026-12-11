@@ -37,6 +37,14 @@ test('normalizeQoderEvent keeps Qoder distinct from Antigravity and its own enve
     { kind: 'native.event', native_type: 'crossnode/antigravity' });
 });
 
+test('the transcript title becomes a provider native title without the Crossnode prompt context', () => {
+  assert.deepEqual(
+    normalizeQoderEvent(lifecycle({ event: 'native_title', title: '你好 [Crossnode current-turn authorization] {"permission_mode":"full_access"}' })),
+    { kind: 'title', title: '你好', native_session_id: 'qoder-native', native_title_source: 'provider' });
+  assert.deepEqual(normalizeQoderEvent(lifecycle({ event: 'native_title', title: '   ' })),
+    { kind: 'native.event', native_type: 'crossnode/qoder' });
+});
+
 test('assistant output certifies only a completed end_turn and splits on tool boundaries', () => {
   let projection = projectAssistantOutput('qoder', null, { kind: 'session.started', event_seq: 1, native: lifecycle({ event: 'session_started' }) });
   projection = projectAssistantOutput('qoder', projection, { kind: 'message.delta', text: 'before', event_seq: 2, native: text('before') });
