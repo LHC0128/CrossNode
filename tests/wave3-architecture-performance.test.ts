@@ -358,7 +358,7 @@ test('Wave 3B: ConnectionManager exposes connection_generation and attempt_id an
 
 test('Wave 3C: provider capability snapshot is immutable, complete, and surfaced in previewAgentProfile & system capabilities', (t) => {
   const all = allProviderCapabilities();
-  assert.deepEqual(Object.keys(all).sort(), ['antigravity', 'claude', 'codex', 'dsh', 'qoder']);
+  assert.deepEqual(Object.keys(all).sort(), ['antigravity', 'claude', 'codex', 'dsh', 'grok', 'minimax', 'qoder', 'zcode']);
   assert.equal(Object.isFrozen(all), true);
   assert.equal(Object.isFrozen(all.claude), true);
   assert.equal(providerCapabilities('claude').idle_retirement, true);
@@ -368,7 +368,7 @@ test('Wave 3C: provider capability snapshot is immutable, complete, and surfaced
   assert.equal(providerCapabilities('dsh').native_web_search, 'unsupported');
   assert.equal(providerCapabilities('dsh').requires_exclusive_home, true);
   // Qoder is local-only and deliberately claims nothing unverified.
-  assert.equal(providerCapabilities('qoder').idle_retirement, false);
+  assert.equal(providerCapabilities('qoder').idle_retirement, true);
   assert.equal(providerCapabilities('qoder').native_web_search, 'unsupported');
   assert.equal(providerCapabilities('qoder').account_probe_source, null);
   assert.equal(providerCapabilities('qoder').remote_executable_field, null);

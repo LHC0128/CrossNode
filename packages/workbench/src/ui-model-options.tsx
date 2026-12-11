@@ -100,6 +100,8 @@ function catalogError(value: Catalog): string {
     return tr("找不到 Agent 程序，请在成员档案中重新定位。", "Agent program not found. Locate it again in Agent profiles.");
   if (reason === 'MODEL_CATALOG_TIMEOUT')
     return tr("模型列表读取超时，请重试。", "Loading models timed out. Try again.");
+  if (reason === 'MODEL_CATALOG_STATE_CHANGED')
+    return tr("读取模型时没能把 Qoder 的默认模型改回去，请在 Qoder 里确认默认模型后重试。", "The read could not put Qoder's default model back. Check it in Qoder, then retry.");
   return tr("暂时无法更新模型列表。", "Cannot update models right now.");
 }
 

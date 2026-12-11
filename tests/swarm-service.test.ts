@@ -62,6 +62,30 @@ function createMockHarness() {
         revision: 1,
       },
     ],
+    [
+      'prof_qoder',
+      {
+        id: 'prof_qoder',
+        provider: 'qoder' as const,
+        node_id: 'local',
+        model: 'auto',
+        reasoning_effort: 'high',
+        revision: 1,
+      },
+    ],
+    [
+      'prof_unknown',
+      {
+        id: 'prof_unknown',
+        // Deliberately outside agentProviderSchema/swarmProviderSchema: Swarm admission
+        // must still reject it instead of silently defaulting to a supported provider.
+        provider: 'gemini',
+        node_id: 'local',
+        model: 'gemini-2.5-pro',
+        reasoning_effort: 'high',
+        revision: 1,
+      },
+    ],
   ]);
 
   let customDispatch:
@@ -78,7 +102,8 @@ function createMockHarness() {
       get: (profileId: string) => {
         const p = profiles.get(profileId);
         if (!p) throw new Error('Profile not found: ' + profileId);
-        return p as ReturnType<SwarmService['ports']['profiles']['get']>;
+        // The map intentionally holds one non-schema provider for the UNSUPPORTED case.
+        return p as unknown as ReturnType<SwarmService['ports']['profiles']['get']>;
       },
     },
     sessions: {
@@ -89,9 +114,23 @@ function createMockHarness() {
       get: () => ({ id: 's' }) as never,
     },
     resolveHostConversation: (convId: string) => ({
-      agent_profile_id: convId === 'conv_dsh' ? 'prof_dsh' : 'prof_claude',
+      agent_profile_id:
+        convId === 'conv_dsh'
+          ? 'prof_dsh'
+          : convId === 'conv_qoder'
+            ? 'prof_qoder'
+            : convId === 'conv_unknown'
+              ? 'prof_unknown'
+              : 'prof_claude',
       checkout_id: 'primary',
-      model: convId === 'conv_dsh' ? 'deepseek-reasoner' : 'claude-opus-4-6',
+      model:
+        convId === 'conv_dsh'
+          ? 'deepseek-reasoner'
+          : convId === 'conv_qoder'
+            ? 'auto'
+            : convId === 'conv_unknown'
+              ? 'gemini-2.5-pro'
+              : 'claude-opus-4-6',
       reasoning_effort: 'high',
     }),
     issueGrant: async (input) => {
@@ -323,4 +362,94 @@ test('SwarmService end-to-end: independent grant identity, zero spoofing, piggyb
   });
   assert.equal(switched.context_continuity, 'handoff_reincarnated');
   assert.equal(switched.member_epoch, 2);
+});
+
+test('Qoder is admitted by swarm.start and its authorized slots, while an unknown provider still fails UNSUPPORTED', async (t) => {
+  const h = createMockHarness();
+  t.after(async () => {
+    await h.service.close();
+    h.db.close();
+  });
+
+  // 1. A Qoder-hosted conversation must start a Swarm instead of failing UNSUPPORTED.
+  const qoderSnap = (await h.service.ownerInvoke('swarm.start', {
+    project_id: 'proj_1',
+    host_conversation_id: 'conv_qoder',
+    prompt: 'Qoder swarm test',
+    permission_ceiling: 'workspace_full',
+    write_ceiling_confirmed: true,
+    authorized_slots: [
+      {
+        agent_profile_id: 'prof_qoder',
+        provider: 'qoder',
+        node_id: 'local',
+        model: 'auto',
+        display_label: 'Qoder CLI · auto',
+      },
+    ],
+    idempotency_key: 'start_qoder',
+  })) as { swarm: { id: string } };
+  const qoderSwarmId = qoderSnap.swarm.id;
+  const qoderCoord = h.store.getMember(qoderSwarmId, SWARM_COORDINATOR_NAME);
+  assert.equal(qoderCoord.provider, 'qoder', 'swarm.start must admit a Qoder coordinator');
+  assert.equal(
+    qoderCoord.ephemeral_dsh_home,
+    null,
+    'Qoder members must never receive the DSH-only ephemeral home',
+  );
+
+  await h.service.dispatchMemberTurn(qoderSwarmId, SWARM_COORDINATOR_NAME);
+  const qoderCoordCtx = h.dispatched.find((d) => d.swarm.id === qoderSwarmId)!;
+  assert.equal(qoderCoordCtx.member.provider, 'qoder');
+  assert.equal(qoderCoordCtx.swarm_controls.ephemeral_dsh_home, undefined);
+  const qoderCoordGrant = h.getGrant(qoderCoordCtx.grant_id);
+
+  // 2. A Qoder authorized slot spawns a Qoder worker through the store/spawn path.
+  const qoderSlot = h.store.listAuthorizedSlots(qoderSwarmId)[0]!;
+  assert.equal(qoderSlot.provider, 'qoder');
+  const spawned = await h.service.invoke(qoderCoordGrant, 'swarm_spawn', {
+    idempotency_key: 'sp_qoder_w1',
+    name: 'qoder-w1',
+    brief: 'Analyze with Qoder',
+    permission: 'read_only',
+    workspace: 'inherit',
+    authorized_slot_id: qoderSlot.slot_id,
+  });
+  assert.equal(spawned.context_transfer, 'structured_handoff');
+  const qoderW1 = h.store.getMember(qoderSwarmId, 'qoder-w1');
+  assert.equal(qoderW1.provider, 'qoder');
+  assert.equal(qoderW1.origin, 'user_specified');
+  assert.equal(qoderW1.ephemeral_dsh_home, null);
+
+  // 3. Qoder model switching stays on the generic cold-restart path (no DSH reincarnation).
+  h.store.updateMemberState(qoderSwarmId, 'qoder-w1', { member_state: 'waiting' });
+  const switched = await h.service.invoke(qoderCoordGrant, 'swarm_switch_model', {
+    idempotency_key: 'sw_qoder_model',
+    target_name: 'qoder-w1',
+    model: 'auto',
+    reason: 'Qoder model switch smoke',
+  });
+  assert.equal(switched.context_continuity, 'native_session_resumed');
+  assert.equal(switched.member_epoch, undefined);
+  const switchedMember = h.store.getMember(qoderSwarmId, 'qoder-w1');
+  assert.equal(switchedMember.member_epoch, 1);
+  assert.equal(switchedMember.ephemeral_dsh_home, null);
+
+  // 4. A genuinely unknown provider is still rejected before any Swarm row is created.
+  await assert.rejects(
+    () =>
+      h.service.ownerInvoke('swarm.start', {
+        project_id: 'proj_1',
+        host_conversation_id: 'conv_unknown',
+        prompt: 'Unknown provider swarm test',
+        permission_ceiling: 'read_only',
+        idempotency_key: 'start_unknown',
+      }),
+    (err: { code?: string }) => err.code === 'UNSUPPORTED',
+  );
+  assert.equal(
+    h.store.listSwarms('proj_1').length,
+    1,
+    'Rejected swarm.start must not persist a Swarm row',
+  );
 });

@@ -90,8 +90,8 @@ test('pending approvals, unresolved user input and unconfirmed native tools stil
     assert.deepEqual(evaluateSessionRecovery(evidence(change)), { state: 'blocked', reason });
 });
 
-test('active commands remain blockers even after a stale reconciliation record', () => {
-  for (const status of ['accepted', 'running', 'awaiting_approval'])
+test('running commands remain blockers even after a stale reconciliation record', () => {
+  for (const status of ['accepted', 'running'])
     assert.deepEqual(
       evaluateSessionRecovery(
         evidence({
@@ -102,9 +102,23 @@ test('active commands remain blockers even after a stale reconciliation record',
       ),
       { state: 'blocked', reason: 'operation_active', operation_id: 'owned-command' },
     );
+  // An approval that is no longer pending is not an active operation, but its
+  // outcome was never established, so it blocks under that reason instead.
+  assert.deepEqual(
+    evaluateSessionRecovery(
+      evidence({
+        host_operations: [
+          { id: 'owned-command', tool: 'commands_exec', status: 'awaiting_approval', reconciled: true },
+        ],
+      }),
+    ),
+    { state: 'blocked', reason: 'operation_outcome_unconfirmed', operation_id: 'owned-command' },
+  );
 });
 
-test('unconfirmed writes, commands and generic MCP tools require committed operation reconciliation', () => {
+test('historical unknown and partial operations never fence resumption, whatever the tool', () => {
+  // Host operations carry idempotency keys, so continuing never re-applies an
+  // unconfirmed historical effect. See tests/no-reconciliation-fence.test.ts.
   for (const tool of [
     'changes_apply',
     'changes_restore',
@@ -114,17 +128,15 @@ test('unconfirmed writes, commands and generic MCP tools require committed opera
     'browser_action',
   ]) {
     for (const status of ['unknown', 'partial']) {
-      const operation = { id: 'uncertain-effect', tool, status };
-      assert.deepEqual(evaluateSessionRecovery(evidence({ host_operations: [operation] })), {
-        state: 'blocked',
-        reason: 'operation_outcome_unconfirmed',
-        operation_id: operation.id,
-      });
-      assert.equal(
-        evaluateSessionRecovery(evidence({ host_operations: [{ ...operation, reconciled: true }] }))
-          .state,
-        'resumable_interrupted',
-      );
+      for (const reconciled of [false, true]) {
+        assert.equal(
+          evaluateSessionRecovery(
+            evidence({ host_operations: [{ id: 'uncertain-effect', tool, status, reconciled }] }),
+          ).state,
+          'resumable_interrupted',
+          `${tool} ${status} reconciled=${reconciled}`,
+        );
+      }
     }
   }
 });
@@ -146,16 +158,27 @@ test('settled side effects and uncertain read-only receipts permit continuation 
   );
 });
 
-test('unrecognized operation states and tool aliases are not silently treated as read-only', () => {
-  for (const operation of [
-    { id: 'future-state', tool: 'files_read', status: 'restarting', reconciled: true },
-    { id: 'tool-alias', tool: 'mcp__external__files_read', status: 'unknown' },
-  ])
-    assert.deepEqual(evaluateSessionRecovery(evidence({ host_operations: [operation] })), {
-      state: 'blocked',
-      reason: 'operation_outcome_unconfirmed',
-      operation_id: operation.id,
-    });
+test('an unrecognized operation state still blocks, while an unknown outcome never does', () => {
+  assert.deepEqual(
+    evaluateSessionRecovery(
+      evidence({
+        host_operations: [
+          { id: 'future-state', tool: 'files_read', status: 'restarting', reconciled: true },
+        ],
+      }),
+    ),
+    { state: 'blocked', reason: 'operation_outcome_unconfirmed', operation_id: 'future-state' },
+  );
+  // A tool alias is never classified as read-only to let it through; it passes
+  // only because no historical unknown outcome fences resumption at all.
+  assert.equal(
+    evaluateSessionRecovery(
+      evidence({
+        host_operations: [{ id: 'tool-alias', tool: 'mcp__external__files_read', status: 'unknown' }],
+      }),
+    ).state,
+    'resumable_interrupted',
+  );
 });
 
 test('interruption classification uses lifecycle provenance and preserves user and identity boundaries', () => {
@@ -428,5 +451,230 @@ test('native projection ignores assistant claims and preserves input payloads', 
       JSON.stringify(dshResult()),
     ]),
     'settled',
+  );
+});
+
+const qoderUpdate = (update: Record<string, unknown>, sessionId = 'qoder-s', replay = false) => ({
+  native: {
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: { sessionId, update },
+    crossnode: { provider: 'qoder', replay },
+  },
+});
+const qoderLifecycle = (
+  event: string,
+  extra: Record<string, unknown> = {},
+  sessionId = 'qoder-s',
+) => ({
+  native: {
+    method: 'crossnode/qoder',
+    params: { event, sessionId, ...extra },
+    crossnode: { provider: 'qoder', replay: false },
+  },
+});
+const qoderCall = (
+  toolCallId: string,
+  status: string,
+  announced: Record<string, unknown> = {},
+  sessionId = 'qoder-s',
+) => qoderUpdate({ sessionUpdate: 'tool_call', toolCallId, status, ...announced }, sessionId);
+const qoderProgress = (toolCallId: string, status: string, sessionId = 'qoder-s') =>
+  qoderUpdate({ sessionUpdate: 'tool_call_update', toolCallId, status }, sessionId);
+const qoderBridge = (toolName: string) => ({ rawInput: { toolName } });
+
+test('Qoder settles a completed bridge call and never certifies an unfinished one', () => {
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-write', 'pending', qoderBridge('mcp__crossnode__changes_apply')),
+      qoderProgress('tc-write', 'in_progress'),
+      qoderProgress('tc-write', 'completed'),
+    ]),
+    'settled',
+  );
+  for (const status of ['pending', 'in_progress']) {
+    const unfinished = deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-write', status, qoderBridge('mcp__crossnode__changes_apply')),
+    ]);
+    assert.notEqual(unfinished, 'settled');
+    assert.equal(unfinished, 'unconfirmed');
+  }
+  // An unfinished read-only bridge call is still not settled.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-read', 'in_progress', qoderBridge('mcp__crossnode__files_read')),
+    ]),
+    'read_only',
+  );
+  // A terminal frame for another native session cannot settle this session's call.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-scope', 'in_progress', { name: 'run_command' }, 'child'),
+      qoderProgress('tc-scope', 'completed', 'root'),
+    ]),
+    'unconfirmed',
+  );
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [qoderProgress('tc', 'completed')], { truncated: true }),
+    'unconfirmed',
+  );
+});
+
+test('Qoder keeps a failed or cancelled call unconfirmed unless it is read-only or host-blocked', () => {
+  for (const status of ['failed', 'cancelled']) {
+    assert.equal(
+      deriveNativeRecoveryEffects('qoder', [
+        qoderCall('tc-native', 'in_progress', { name: 'run_command' }),
+        qoderProgress('tc-native', status),
+      ]),
+      'unconfirmed',
+    );
+    assert.equal(
+      deriveNativeRecoveryEffects('qoder', [
+        qoderCall('tc-read', 'in_progress', { name: 'mcp_crossnode_files_read' }),
+        qoderProgress('tc-read', status),
+      ]),
+      'settled',
+    );
+  }
+});
+
+test('Qoder permission blocks and cancellations settle the blocked call', () => {
+  const nativeTool = qoderCall('tc-native', 'pending', { name: 'run_command' });
+  for (const [event, status] of [
+    ['native_permission_blocked', 'failed'],
+    ['native_permission_cancelled', 'cancelled'],
+  ] as const) {
+    assert.equal(
+      deriveNativeRecoveryEffects('qoder', [
+        nativeTool,
+        qoderLifecycle(event, { toolCallId: 'tc-native' }),
+        qoderProgress('tc-native', status),
+      ]),
+      'settled',
+    );
+    // The block ends the call even before Qoder reports a terminal frame.
+    assert.equal(
+      deriveNativeRecoveryEffects('qoder', [
+        nativeTool,
+        qoderLifecycle(event, { toolCallId: 'tc-native' }),
+      ]),
+      'settled',
+    );
+  }
+  // An allowed permission, or a block of another call, settles nothing.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      nativeTool,
+      qoderLifecycle('native_permission_allowed', { toolCallId: 'tc-native' }),
+      qoderProgress('tc-native', 'in_progress'),
+    ]),
+    'unconfirmed',
+  );
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      nativeTool,
+      qoderLifecycle('native_permission_blocked', { toolCallId: 'other-call' }),
+      qoderProgress('tc-native', 'failed'),
+    ]),
+    'unconfirmed',
+  );
+});
+
+test('Qoder replay frames never create or settle native effects', () => {
+  const replayed = (update: Record<string, unknown>) => qoderUpdate(update, 'qoder-s', true);
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      replayed({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tc-old',
+        name: 'run_command',
+        status: 'in_progress',
+      }),
+    ]),
+    'settled',
+  );
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-live', 'in_progress', { name: 'run_command' }),
+      replayed({ sessionUpdate: 'tool_call_update', toolCallId: 'tc-live', status: 'completed' }),
+    ]),
+    'unconfirmed',
+  );
+});
+
+test('Qoder reads the announced identity like its runtime gate and never trusts a rename', () => {
+  // `name` wins over the deferred MCP target, exactly as Qoder's own gate reads it.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-meta', 'in_progress', {
+        name: 'mcp_get',
+        ...qoderBridge('mcp__crossnode__files_read'),
+      }),
+    ]),
+    'unconfirmed',
+  );
+  // A bridge target announced only through rawInput.toolName stays read-only until it completes.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-read', 'pending', qoderBridge('mcp__crossnode__files_read')),
+      qoderProgress('tc-read', 'in_progress'),
+    ]),
+    'read_only',
+  );
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-read', 'pending', qoderBridge('mcp__crossnode__files_read')),
+      qoderProgress('tc-read', 'completed'),
+    ]),
+    'settled',
+  );
+  // A name the runtime gate would reject falls through to the deferred target.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-control', 'in_progress', {
+        name: 'mcp__crossnode__files_read\u0000',
+        ...qoderBridge('mcp__crossnode__files_read'),
+      }),
+    ]),
+    'read_only',
+  );
+  // A renamed tool is never trusted.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-rename', 'pending', { name: 'mcp__crossnode__files_read' }),
+      qoderUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tc-rename',
+        name: 'mcp__crossnode__commands_exec',
+        status: 'in_progress',
+      }),
+    ]),
+    'unconfirmed',
+  );
+  // A call with no derivable name is never read-only.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [qoderCall('tc-unnamed', 'in_progress')]),
+    'unconfirmed',
+  );
+  // Another server's MCP tool cannot borrow the Crossnode bridge identity.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-external', 'in_progress', qoderBridge('mcp__external__files_read')),
+    ]),
+    'unconfirmed',
+  );
+  // Both owned-bridge spellings are recognised; a mutating one is still unconfirmed.
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-acp-read', 'in_progress', { name: 'mcp_crossnode_files_read' }),
+    ]),
+    'read_only',
+  );
+  assert.equal(
+    deriveNativeRecoveryEffects('qoder', [
+      qoderCall('tc-acp-write', 'in_progress', { name: 'mcp_crossnode_changes_apply' }),
+    ]),
+    'unconfirmed',
   );
 });

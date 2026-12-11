@@ -545,7 +545,7 @@ export async function readAgentModels(
               signal.throwIfAborted();
               // Claude, Antigravity, MiniMax, and ZCode share their resident session catalog for cold display;
               // Codex's resident reader performs a fresh model/list, including refreshes.
-              // Qoder has no cold reader at all: its models only exist inside a live ACP session.
+              // Qoder's cold reader opens a throwaway ACP session, so a resident one is preferred when it exists.
               if ((effectiveProfile.provider==='codex' || !refresh && !cache.peek(key) && (effectiveProfile.provider==='claude' || effectiveProfile.provider==='antigravity' || effectiveProfile.provider==='minimax' || effectiveProfile.provider==='zcode' || effectiveProfile.provider==='grok' || effectiveProfile.provider==='qoder')) && options.readResident) {
                 let reads = residentReads.get(nodes);
                 if (!reads) { reads = new Map(); residentReads.set(nodes, reads); }
@@ -566,7 +566,8 @@ export async function readAgentModels(
               const connected = performance.now();
               const result = node
                 ? await readRemoteModelCatalog(effectiveProfile, nodes, signal)
-                : await readLocalModelCatalog(effectiveProfile, 15000, signal);
+                // Qoder switches models inside its throwaway session to read each one's effort list.
+                : await readLocalModelCatalog(effectiveProfile, effectiveProfile.provider === 'qoder' ? 25000 : 15000, signal);
               // A local CLI may renew its credential file while initializing.
               // Recollect under the resulting identity instead of persisting a
               // successful directory that the next local lookup cannot find.

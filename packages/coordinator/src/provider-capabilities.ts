@@ -243,7 +243,8 @@ const PROVIDER_CAPABILITIES: Readonly<Record<AgentProvider, Readonly<ProviderCap
     // 'adapter_configurable' | 'unsupported' — no Qoder web-search surface verified.
     native_web_search: 'unsupported',
     live_inference_update: false,
-    idle_retirement: false,
+    // Safe: retirement needs a confirmed native id, and Qoder restores that exact context through ACP session/load.
+    idle_retirement: true,
     // No cold reader and no Qoder ACP prewarm surface in this phase.
     fresh_prewarm: false,
     resume_prewarm: false,

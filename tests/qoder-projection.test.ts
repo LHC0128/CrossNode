@@ -148,9 +148,10 @@ test('the resident catalog exposes the advertised Qoder reasoning-effort dimensi
       ] },
     ],
   })!;
+  // Qoder advertises xhigh, high, low, none; the picker is given them low to high.
   assert.deepEqual(withEffort.models.map(model => model.reasoning_efforts), [
-    [{ id: 'xhigh', name: 'XHigh' }, { id: 'high', name: 'high' }, { id: 'low', name: 'low' }, { id: 'none', name: 'none' }],
-    [{ id: 'xhigh', name: 'XHigh' }, { id: 'high', name: 'high' }, { id: 'low', name: 'low' }, { id: 'none', name: 'none' }],
+    [{ id: 'none', name: 'none' }, { id: 'low', name: 'low' }, { id: 'high', name: 'high' }, { id: 'xhigh', name: 'XHigh' }],
+    [{ id: 'none', name: 'none' }, { id: 'low', name: 'low' }, { id: 'high', name: 'high' }, { id: 'xhigh', name: 'XHigh' }],
   ]);
   assert.ok(withEffort.models.every(model => model.default_reasoning_effort === 'xhigh'));
   assert.equal(withEffort.current_reasoning_effort, 'xhigh');

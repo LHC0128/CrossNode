@@ -116,7 +116,7 @@ export function classifySessionInterruption(
 function nativeReadOnly(provider: string, name: unknown): boolean {
   if (typeof name !== 'string') return false;
   if (name.startsWith('mcp__crossnode__')) return readOnlyOperations.has(name.slice(16));
-  if ((provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok') && name.startsWith('mcp_crossnode_'))
+  if ((provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok' || provider === 'qoder') && name.startsWith('mcp_crossnode_'))
     return readOnlyOperations.has(name.slice(14));
   if (provider === 'grok' && name.startsWith('crossnode__'))
     return readOnlyOperations.has(name.slice(11));
@@ -126,6 +126,25 @@ function nativeReadOnly(provider: string, name: unknown): boolean {
     return ['Read', 'Glob', 'Grep', 'LS', 'WebSearch', 'WebFetch'].includes(name);
   if (provider === 'dsh') return ['read', 'glob', 'grep', 'read_image'].includes(name);
   return provider === 'codex' && ['webSearch', 'imageView'].includes(name);
+}
+
+/**
+ * The bridge identity Qoder's runtime gate keys on (`toolTarget` in
+ * qoder-runtime.ts): `name` first, then the deferred MCP target in
+ * `rawInput.toolName`, each only when it is a bounded control-free string.
+ * A name the runtime would not accept is never an announced identity.
+ */
+function qoderToolTarget(update: ObjectValue): string | null {
+  const identity = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 1024 &&
+    !/[\x00-\x1f\x7f]/.test(value);
+  const name = update.name;
+  if (identity(name)) return name;
+  const rawInput = object(update.rawInput) ? update.rawInput : null;
+  const rawName = rawInput ? rawInput.toolName : undefined;
+  return identity(rawName) ? rawName : null;
 }
 
 /**
@@ -205,7 +224,8 @@ export function deriveNativeRecoveryEffects(
       (provider === 'antigravity' && native.method === 'crossnode/antigravity') ||
       (provider === 'minimax' && native.method === 'crossnode/minimax') ||
       (provider === 'zcode' && native.method === 'crossnode/zcode') ||
-      (provider === 'grok' && native.method === 'crossnode/grok')
+      (provider === 'grok' && native.method === 'crossnode/grok') ||
+      (provider === 'qoder' && native.method === 'crossnode/qoder')
     ) {
       if (
         ['native_permission_blocked', 'native_permission_cancelled'].includes(String(params.event))
@@ -218,7 +238,7 @@ export function deriveNativeRecoveryEffects(
       }
       continue;
     }
-    if ((provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok') && native.method === 'session/update') {
+    if ((provider === 'antigravity' || provider === 'minimax' || provider === 'zcode' || provider === 'grok' || provider === 'qoder') && native.method === 'session/update') {
       if (native.crossnode?.replay === true) continue;
       const update = params.update;
       if (!object(update)) return 'unconfirmed';
@@ -235,7 +255,10 @@ export function deriveNativeRecoveryEffects(
             ? update.rawInput.tool_name
             : null;
         const announcedName =
-          grokMcpName ?? (typeof update.name === 'string' && update.name.length > 0 ? update.name : null);
+          provider === 'qoder'
+            ? qoderToolTarget(update)
+            : (grokMcpName ??
+              (typeof update.name === 'string' && update.name.length > 0 ? update.name : null));
         if (announcedName) {
           const previousName = antigravityToolNames.get(callIdentity);
           if (previousName === undefined) antigravityToolNames.set(callIdentity, announcedName);
